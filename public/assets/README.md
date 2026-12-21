@@ -1,37 +1,27 @@
 # 그림 에셋
 
-## 지금 쓰는 에셋
+`art/` 폴더의 그림은 모두 이 프로젝트를 위해 직접 그린 픽셀아트입니다 (외부 에셋 없음).
+`tools/art/make_art.py` 가 코드로 그려서 PNG로 저장합니다.
 
-| 폴더 | 에셋 | 만든 이 | 라이선스 |
-|---|---|---|---|
-| `kenney-tiny-town/` | Tiny Town 1.1 | Kenney (www.kenney.nl) | CC0 (출처 표기 불필요, 상업 이용 가능) |
-| `kenney-tiny-dungeon/` | Tiny Dungeon 1.0 | Kenney (www.kenney.nl) | CC0 (출처 표기 불필요, 상업 이용 가능) |
+## 그림 고치기
 
-받은 곳: OpenGameArt에 Kenney가 올린 공식 업로드
-(https://opengameart.org/content/tiny-town, https://opengameart.org/content/tiny-dungeon).
-각 폴더의 `License.txt`가 원본 라이선스 파일입니다.
+1. `tools/art/make_art.py` 에서 해당 함수(예: `witch()`, `hut()`)나 색 팔레트를 고칩니다.
+2. 저장소 맨 위 폴더에서 실행합니다. Python 3, numpy, Pillow 가 필요합니다.
+   `python3 tools/art/make_art.py --preview preview.png`
+3. `public/assets/art/*.png` 가 새로 만들어지고, `preview.png` 에서 한눈에 확인할 수 있습니다.
 
-`tilemap_packed.png`는 16×16 타일 12×11칸짜리 시트입니다 (타일 번호는 왼쪽 위 0부터 가로로 셉니다).
-`src/sprites.js`가 이 시트에서 타일을 잘라 2배로 키워 게임 텍스처를 만듭니다.
+## 키 이름
 
-## 어떤 키에 어떤 타일을 쓰나
-
-| 게임 키 | 시트 | 타일 번호 |
+| 키 | 크기 | 설명 |
 |---|---|---|
-| grass, mossground (어둡게) | town | 0, 1, 2 |
-| path | town | 25 |
-| tree / darktree (어둡게) | town | 16 / 28 |
-| hut | town | 52–54, 64–66, 72, 84, 85 |
-| witch (리오) | dungeon | 99 |
-| herb, twig, moss, mushroom | town | 17, 106, 5, 29 |
-| water | dungeon | 116 |
-| blob (몬스터, 색은 data.js의 tint) | dungeon | 121 |
+| witch | 32×48 | 주인공 리오 (등불을 든 견습 마녀) |
+| tree / darktree | 64×80 | 앞뜰 활엽수 / 이끼 골짜기 전나무 |
+| grass / mossground / path | 32×32 | 이어 붙여도 이음새가 없는 바닥 타일 |
+| hut | 128×112 | 이끼 지붕 통나무 오두막 |
+| gate | 64×64 | 돌 고리 관문 |
+| enemy_slime / enemy_wisp / enemy_shroom | 약 32~36 | 이슬 젤리 / 도깨비불 / 심술 버섯 |
+| turtle | 84×60 | 수문장 돌거북 |
+| herb, water, twig, moss, mushroom, dust | 24×24 | 채집물 |
 
-아직 코드로 그린 임시 그림: turtle(수문장 돌거북, 맞는 타일이 없음), gate, dust, spark.
-
-## 바꾸거나 더 넣는 법
-
-- 다른 타일로 바꾸기: `src/sprites.js`에서 타일 번호만 고치면 됩니다.
-- 따로 받은 PNG 쓰기: 이 폴더에 넣고 `src/scenes/Boot.js`의 `preload()`에서 같은 키로 불러옵니다.
-  예: `this.load.image('turtle', 'assets/turtle.png');` 이미 있는 키는 `sprites.js`와 `art.js`가 덮어쓰지 않습니다.
-- 새 에셋을 넣을 때는 라이선스 파일도 함께 넣어 주세요.
+다른 PNG로 바꾸고 싶으면 같은 이름으로 `art/` 에 덮어쓰면 됩니다.
+`art.js` 의 임시 도형은 그림 파일을 못 불러왔을 때만 쓰입니다.

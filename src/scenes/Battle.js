@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { enemyTexture } from '../sprites.js';
 import { MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT } from '../data.js';
 import { button, panel, textStyle } from '../ui.js';
 
@@ -30,7 +31,8 @@ export class BattleScene extends Phaser.Scene {
     this.add.image(250, 340, 'witch').setScale(2.4);
     this.enemySprite = def.boss
       ? this.add.image(700, 260, 'turtle').setScale(2.2)
-      : this.add.image(700, 270, 'blob').setScale(2.6).setTint(def.tint);
+      : this.add.image(700, 270, enemyTexture(this, this.monsterType)).setScale(2.6);
+    if (this.enemySprite.texture.key === 'blob') this.enemySprite.setTint(def.tint);
 
     this.add.text(700, 160, def.name, textStyle(22, '#f3c75f')).setOrigin(0.5);
     this.enemyHpText = this.add.text(700, 190, '', textStyle(17)).setOrigin(0.5);

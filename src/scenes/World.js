@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { enemyTexture } from '../sprites.js';
 import { GATHER, SPAWNS, MONSTERS, ITEMS, GATHER_AP, TRAVEL_AP } from '../data.js';
 
 const W = 1600;
@@ -29,7 +30,7 @@ export class WorldScene extends Phaser.Scene {
     const spawn = this.registry.get('spawnAt') || (zone === 'yard' ? { x: 800, y: 440 } : { x: 160, y: 600 });
     this.registry.set('spawnAt', null);
     this.player = this.physics.add.sprite(spawn.x, spawn.y, 'witch').setDepth(spawn.y);
-    this.player.body.setSize(18, 14).setOffset(7, 26);
+    this.player.body.setSize(18, 12).setOffset(7, 34);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.solids);
 
@@ -68,7 +69,7 @@ export class WorldScene extends Phaser.Scene {
 
   addTree(x, y, key = 'tree') {
     const t = this.solids.create(x, y, key).setDepth(y + 20);
-    t.body.setSize(16, 14).setOffset(16, 48);
+    t.body.setSize(14, 10).setOffset(25, 66);
     return t;
   }
 
@@ -166,8 +167,9 @@ export class WorldScene extends Phaser.Scene {
       const key = `${zone}:${i}`;
       if (this.state.defeatedToday[key]) return;
       const def = MONSTERS[s.type];
-      const m = this.physics.add.image(s.x, s.y, 'blob').setTint(def.tint).setDepth(s.y);
-      m.body.setSize(28, 18).setOffset(4, 12);
+      const m = this.physics.add.image(s.x, s.y, enemyTexture(this, s.type)).setDepth(s.y);
+      if (m.texture.key === 'blob') m.setTint(def.tint);
+      m.body.setSize(24, 14).setOffset((m.width - 24) / 2, m.height - 16);
       // 제자리 근처를 천천히 배회
       this.tweens.add({
         targets: m, x: s.x + Phaser.Math.Between(-60, 60), y: s.y + Phaser.Math.Between(-40, 40),
