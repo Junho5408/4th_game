@@ -3,12 +3,15 @@
 // 글꼴은 한글 픽셀 글꼴 Galmuri11 Bold (OFL, public/assets/fonts).
 
 import { VIEW_W, VIEW_H, RES } from './view.js';
+import { isHD } from './sprites.js';
 
 export const PIXEL_FONT = 'Galmuri11';
 export const FONT = `"${PIXEL_FONT}", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
 
+// 도트 그림 9-slice: 8px 모서리를 2배로. 고화질(Canva) 그림: 모서리 픽셀 수(tools/art/make_hd.py UI 와 같음)를 1/RES 배로.
 const UI_SCALE = 2;
 const SLICE = 8;
+const UI_SLICES = { ui_panel: 36, ui_button: 22, ui_button_hover: 22, ui_button_disabled: 22 };
 
 // Galmuri11 은 12px 기준 글꼴이라, 정수배(12/24)에 가까울수록 또렷하다.
 // 본문은 18px(1.5배), 제목은 24px 이상으로 맞춘다.
@@ -37,11 +40,19 @@ export function dim(scene, alpha = 0.6) {
 }
 
 function slice(scene, key, x, y, w, h) {
-  return scene.add.nineslice(x, y, key, null, w / UI_SCALE, h / UI_SCALE, SLICE, SLICE, SLICE, SLICE)
-    .setOrigin(0, 0).setScale(UI_SCALE);
+  const hd = isHD(key);
+  const sc = hd ? 1 / RES : UI_SCALE;
+  const m = hd ? UI_SLICES[key] : SLICE;
+  return scene.add.nineslice(x, y, key, null, w / sc, h / sc, m, m, m, m)
+    .setOrigin(0, 0).setScale(sc);
 }
 
-export function panel(scene, x, y, w, h, alpha = 0.96) {
+// 패널 크기를 논리 크기(w, h)로 다시 잡는다
+export function resizePanel(box, w, h) {
+  return box.setSize(w / box.scaleX, h / box.scaleY);
+}
+
+export function panel(scene, x, y, w, h, alpha = 1) {
   return slice(scene, 'ui_panel', x, y, w, h).setAlpha(alpha);
 }
 

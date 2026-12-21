@@ -16,3 +16,14 @@ Canva AI 로 뽑고 배경을 지운 원화입니다. `tools/art/make_hd.py` 가
 프롬프트 공통: "2D game asset illustration of ..., seen from a top-down three-quarter RPG view,
 hand-painted anime mobile game style, clean dark-brown lineart, soft cel shading, isolated on a solid pure
 white background, no ground, no text". 바닥은 "Seamless tileable top-down ... texture".
+
+## 이끼 골짜기, 타이틀, UI
+
+| 파일 | 쓰임 | Canva media id |
+|---|---|---|
+| mossground.png | 이끼 골짜기 바닥 타일 | MAHeVv5aCRU (첫 시도 MAHeVnW4IJ0 은 얼굴처럼 보이는 버섯이 있어 버림) |
+| darktree.png | 골짜기 나무 | MAHeVg4SYBI / MAHeVn9u5nM |
+| moss.png, mushroom.png, dust.png | 채집물/반딧불 가루 | MAHeVhKYNmw, MAHeVp5505Y, MAHeVp8ax3g |
+| title_bg.png | 타이틀 배경 | MAHeVkrj5So |
+| ui_panel.png, ui_button.png | 9-slice 패널, 버튼 (hover, disabled 는 밝기만 바꿔 만듦) | MAHeVvL9yIw, MAHeVm4qmKE |
+| icons.png | 해, 등불, 하트, 물방울 아이콘 (한 장을 나눔) | MAHeVhpEUAc |

@@ -33,6 +33,18 @@ ASSETS = {
     'enemy_wisp': ('monsters-canva/wisp.png', 'sprite', 56),
     'enemy_shroom': ('monsters-canva/shroom.png', 'sprite', 54),
     'turtle': ('monsters-canva/turtle.png', 'sprite', 88),
+    'mossground': ('canva-map/mossground.png', 'tile', 256, {'sat': 0.85, 'bright': 0.8}),
+    'darktree': ('canva-map/darktree.png', 'sprite', 140),
+    'moss': ('canva-map/moss.png', 'sprite', 28),
+    'mushroom': ('canva-map/mushroom.png', 'sprite', 32),
+    'dust': ('canva-map/dust.png', 'sprite', 32),
+}
+
+# UI (9-slice). 원화를 잘라 '모서리 장식이 corner 픽셀'이 되도록 줄인다. 게임에서 slice 값과 같아야 함 (src/ui.js UI_SLICES)
+UI = {
+    # 키: (원화, 원화에서 모서리 장식 크기(px), 결과 모서리 크기(px), 밝기)
+    'ui_panel': ('canva-map/ui_panel.png', 95, 36, 1.0),
+    'ui_button': ('canva-map/ui_button.png', 70, 22, 0.78),
 }
 
 
@@ -64,6 +76,63 @@ def main():
         out.save(OUT / f'{key}.webp', 'WEBP', quality=90, method=4)
         print(key, out.size)
     paths('yard_paths', 'path', YARD_PATHS)
+    ui()
+    icons()
+    title()
+
+
+def adjust(img, bright=1.0, sat=1.0):
+    a = np.asarray(img.convert('RGBA')).astype(np.float32)
+    rgb = a[..., :3]
+    gray = rgb.mean(axis=2, keepdims=True)
+    a[..., :3] = np.clip((gray + (rgb - gray) * sat) * bright, 0, 255)
+    return Image.fromarray(a.round().astype(np.uint8), 'RGBA')
+
+
+def ui():
+    for key, (src, corner_src, corner, bright) in UI.items():
+        img = Image.open(ROOT / 'art' / src).convert('RGBA')
+        img = img.crop(img.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
+        k = corner / corner_src
+        img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+        adjust(img, bright).save(OUT / f'{key}.webp', 'WEBP', quality=92, method=4)
+        print(key, img.size)
+        if key == 'ui_button':
+            adjust(img, 1.0, 1.1).save(OUT / 'ui_button_hover.webp', 'WEBP', quality=92, method=4)
+            adjust(img, 0.5, 0.25).save(OUT / 'ui_button_disabled.webp', 'WEBP', quality=92, method=4)
+
+
+def icons(size=28):
+    """아이콘 4개가 한 줄로 있는 그림을 빈 세로줄로 나눈다: 해, 등불(행동력), 하트(HP), 물방울(MP)"""
+    img = Image.open(ROOT / 'art' / 'canva-map' / 'icons.png').convert('RGBA')
+    alpha = np.asarray(img.getchannel('A')) > 8
+    cols = alpha.any(axis=0)
+    runs, start = [], None
+    for x, c in enumerate(cols):
+        if c and start is None:
+            start = x
+        elif not c and start is not None:
+            runs.append((start, x))
+            start = None
+    runs = [r for r in runs if r[1] - r[0] > 20]
+    assert len(runs) == 4, runs
+    for key, (x0, x1) in zip(['icon_day', 'icon_ap', 'icon_hp', 'icon_mp'], runs):
+        part = img.crop((x0, 0, x1, img.height))
+        part = part.crop(part.getbbox())
+        k = size * RES / max(part.size)
+        part = part.resize((round(part.width * k), round(part.height * k)), Image.LANCZOS)
+        part.save(OUT / f'{key}.webp', 'WEBP', quality=92, method=4)
+        print(key, part.size)
+
+
+def title(w=960, h=640):
+    img = Image.open(ROOT / 'art' / 'canva-map' / 'title_bg.png').convert('RGB')
+    k = max(w * RES / img.width, h * RES / img.height)
+    img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+    x = (img.width - w * RES) // 2
+    y = (img.height - h * RES) // 2
+    img.crop((x, y, x + w * RES, y + h * RES)).save(OUT / 'title_bg.webp', 'WEBP', quality=88, method=4)
+    print('title_bg')
 
 
 # 맵의 흙길: 길 모양(사각형들)을 흐린 가장자리로 합쳐 한 장으로 만든다 (src/scenes/World.js 의 YARD_PATHS 와 같아야 함)

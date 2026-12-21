@@ -8,8 +8,11 @@ import { RES } from './view.js';
 
 export const HD_KEYS = [
   'grass', 'path', 'yard_paths', 'tree', 'hut', 'witch', 'gate',
-  'herb', 'water', 'twig',
+  'herb', 'water', 'twig', 'moss', 'mushroom', 'dust',
   'enemy_slime', 'enemy_wisp', 'enemy_shroom', 'turtle',
+  'mossground', 'darktree', 'title_bg',
+  'ui_panel', 'ui_button', 'ui_button_hover', 'ui_button_disabled',
+  'icon_day', 'icon_ap', 'icon_hp', 'icon_mp',
 ];
 const HD = new Set(HD_KEYS);
 
@@ -31,6 +34,8 @@ export function setupArtFilters(scene) {
   ART_KEYS.filter((k) => !HD.has(k) && scene.textures.exists(k))
     .forEach((k) => scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST));
 }
+
+export const isHD = (key) => HD.has(key);
 
 // 그림을 논리 크기로 놓기 위한 배율 (고화질 그림은 1/RES, 도트 그림은 1)
 export function artScale(key) {

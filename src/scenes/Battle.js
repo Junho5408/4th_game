@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { enemyTexture, artScale } from '../sprites.js';
+import { enemyTexture, artScale, isHD } from '../sprites.js';
 import { MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT } from '../data.js';
 import { button, panel, textStyle } from '../ui.js';
 import { loadLive2D, createRio, createMonster } from '../live2d.js';
@@ -37,7 +37,7 @@ export class BattleScene extends Phaser.Scene {
     this.add.tileSprite(0, 0, 960, 640, ground).setOrigin(0, 0).setTileScale(2 * artScale(ground));
     for (let i = 0; i < 9; i += 1) {
       this.add.image(i * 120 + (i % 2) * 40 - 20, 130 + (i % 3) * 14, treeKey)
-        .setScale((treeKey === 'tree' ? 1.25 : 2) * artScale(treeKey)).setOrigin(0.5, 1);
+        .setScale((isHD(treeKey) ? 1.25 : 2) * artScale(treeKey)).setOrigin(0.5, 1);
     }
     this.add.rectangle(0, 0, 960, 640, 0x0b0907, 0.45).setOrigin(0, 0);
     // 리오와 적: 고화질 리그 (그림이 없으면 예전 픽셀 그림)

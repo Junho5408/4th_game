@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { artScale } from '../sprites.js';
 import { dim, panel, textStyle } from '../ui.js';
 
 // 수련 미니게임 2종. 결과는 배율 1.0~3.0 으로 돌려준다.
@@ -21,7 +22,7 @@ export class MinigameScene extends Phaser.Scene {
       this.input.off('pointerdown');
     });
     dim(this);
-    panel(this, 120, 80, 720, 480, 0.97);
+    panel(this, 120, 80, 720, 480);
     if (this.kind === 'chop') this.chop();
     else this.firefly();
   }
@@ -84,7 +85,7 @@ export class MinigameScene extends Phaser.Scene {
     const spawn = () => {
       if (this.finished || left <= 0) return;
       const f = this.add.image(Phaser.Math.Between(170, 790), Phaser.Math.Between(200, 480), 'dust')
-        .setScale(1.6).setInteractive({ useHandCursor: true });
+        .setScale(1.6 * artScale('dust')).setInteractive({ useHandCursor: true });
       f.on('pointerdown', () => { caught += 1; f.destroy(); });
       this.tweens.add({
         targets: f, x: f.x + Phaser.Math.Between(-80, 80), y: f.y + Phaser.Math.Between(-60, 60),

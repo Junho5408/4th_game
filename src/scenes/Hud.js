@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../view.js';
 import { DAY_LIMIT } from '../data.js';
-import { panel, textStyle } from '../ui.js';
+import { panel, textStyle, resizePanel } from '../ui.js';
+import { isHD, artScale } from '../sprites.js';
 
 // 화면 위쪽 상태 표시줄, 아래쪽 안내 문구, 잠깐 뜨는 알림
 export class HudScene extends Phaser.Scene {
@@ -16,7 +17,7 @@ export class HudScene extends Phaser.Scene {
     this.fields = {};
     const slots = [['day', 'icon_day', 28], ['ap', 'icon_ap', 200], ['hp', 'icon_hp', 380], ['mp', 'icon_mp', 640]];
     slots.forEach(([key, icon, x]) => {
-      this.add.image(x, 28, icon).setScale(2);
+      this.add.image(x, 28, icon).setScale(isHD(icon) ? artScale(icon) : 2);
       this.fields[key] = this.add.text(x + 22, 28, '', textStyle(17)).setOrigin(0, 0.5);
     });
     // HP / MP 막대
@@ -58,7 +59,7 @@ export class HudScene extends Phaser.Scene {
   fitBox(box, text) {
     const w = Math.ceil((text.width + 32) / 2) * 2;
     const h = 40;
-    box.setSize(w / 2, h / 2).setPosition(text.x - w / 2, text.y - h / 2);
+    resizePanel(box, w, h).setPosition(text.x - w / 2, text.y - h / 2);
   }
 
   setPrompt(t) {
