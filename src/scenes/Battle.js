@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { enemyTexture } from '../sprites.js';
 import { MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT } from '../data.js';
 import { button, panel, textStyle } from '../ui.js';
+import { loadLive2D, createRio, createMonster } from '../live2d.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -16,6 +17,9 @@ export class BattleScene extends Phaser.Scene {
     this.monsterType = data.type;
     this.spawnKey = data.key;
   }
+
+  // 전투에서는 고화질 리그 그림을 쓴다 (처음 한 번만 내려받음)
+  preload() { loadLive2D(this, this.monsterType); }
 
   create() {
     const s = this.state;
@@ -34,17 +38,25 @@ export class BattleScene extends Phaser.Scene {
         .setScale(2).setOrigin(0.5, 1);
     }
     this.add.rectangle(0, 0, 960, 640, 0x0b0907, 0.45).setOrigin(0, 0);
-    this.add.ellipse(250, 380, 180, 40, 0x0b0907, 0.55);
-    this.add.ellipse(700, 300, 220, 50, 0x0b0907, 0.55);
-    this.add.image(250, 340, 'witch').setScale(2.4);
-    this.enemySprite = def.boss
-      ? this.add.image(700, 260, 'turtle').setScale(2.2)
-      : this.add.image(700, 270, enemyTexture(this, this.monsterType)).setScale(2.6);
-    if (this.enemySprite.texture.key === 'blob') this.enemySprite.setTint(def.tint);
+    // 리오와 적: 고화질 리그 (그림이 없으면 예전 픽셀 그림)
+    const heights = { slime: 150, wisp: 200, shroom: 210, turtle: 250 };
+    this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
+    this.add.ellipse(700, 404, def.boss ? 280 : 190, 40, 0x0b0907, 0.55);
+    this.rio = createRio(this, 230, 426, 330);
+    this.playerSprite = this.rio ? this.rio.image : this.add.image(250, 340, 'witch').setScale(2.4);
+    this.foe = createMonster(this, this.monsterType, 700, 406, heights[this.monsterType] || 200);
+    if (this.foe) {
+      this.enemySprite = this.foe.image;
+    } else {
+      this.enemySprite = def.boss
+        ? this.add.image(700, 260, 'turtle').setScale(2.2)
+        : this.add.image(700, 270, enemyTexture(this, this.monsterType)).setScale(2.6);
+      if (this.enemySprite.texture.key === 'blob') this.enemySprite.setTint(def.tint);
+    }
 
-    this.add.text(700, 160, def.name, textStyle(22, '#f3c75f')).setOrigin(0.5);
-    this.enemyHpText = this.add.text(700, 190, '', textStyle(17)).setOrigin(0.5);
-    this.playerText = this.add.text(250, 410, '', textStyle(17)).setOrigin(0.5);
+    this.add.text(700, 64, def.name, textStyle(24, '#f3c75f')).setOrigin(0.5);
+    this.enemyHpText = this.add.text(700, 94, '', textStyle(17)).setOrigin(0.5);
+    this.playerText = this.add.text(230, 440, '', textStyle(17)).setOrigin(0.5);
     this.orderText = this.add.text(24, 20, '', textStyle(17, '#d8ccb4'));
 
     panel(this, 16, 460, 520, 164);
@@ -143,10 +155,15 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  hitEnemy(dmg) {
+  hitEnemy(dmg, delay = 0) {
     this.enemy.hp -= dmg;
-    this.tweens.add({ targets: this.enemySprite, alpha: 0.3, yoyo: true, duration: 90, repeat: 1 });
+    this.time.delayedCall(delay, () => {
+      if (this.foe) this.foe.play('hurt');
+      else this.tweens.add({ targets: this.enemySprite, alpha: 0.3, yoyo: true, duration: 90, repeat: 1 });
+    });
   }
+
+  rioPlays(name) { if (this.rio) this.rio.play(name); }
 
   endPlayerTurn() {
     this.clearMenu();
@@ -159,7 +176,8 @@ export class BattleScene extends Phaser.Scene {
     const s = this.state;
     const base = s.lampAtk + Math.floor(s.stats.vit / 4);
     const dmg = Math.max(1, Math.round(base * rand(0.85, 1.15)) - this.enemy.def);
-    this.hitEnemy(dmg);
+    this.rioPlays('attack');
+    this.hitEnemy(dmg, 170);
     this.log(`리오의 등불 공격! ${dmg} 피해.`);
     this.endPlayerTurn();
   }
@@ -168,7 +186,8 @@ export class BattleScene extends Phaser.Scene {
     const s = this.state;
     s.mp -= sp.mp;
     const dmg = Math.max(1, Math.round(s.stats.int * sp.power * rand(0.9, 1.1)) - Math.floor(this.enemy.def / 2));
-    this.hitEnemy(dmg);
+    this.rioPlays('cast');
+    this.hitEnemy(dmg, 300);
     let msg = `${sp.name}! ${dmg} 피해.`;
     if (sp.slow) {
       this.enemy.slow = 2;
@@ -190,7 +209,8 @@ export class BattleScene extends Phaser.Scene {
       s.mp = Math.min(s.maxMp, s.mp + 20);
       this.log(`기력약을 마셨다. MP +${s.mp - before}.`);
     } else if (id === 'bomb') {
-      this.hitEnemy(30);
+      this.rioPlays('cast');
+      this.hitEnemy(30, 300);
       this.log('안개폭탄! 30 피해.');
     }
     this.endPlayerTurn();
@@ -220,6 +240,7 @@ export class BattleScene extends Phaser.Scene {
   enemyAct() {
     if (this.over) return;
     const s = this.state;
+    if (this.foe) this.foe.play('attack');
     const dodge = Phaser.Math.Clamp((s.stats.agi - this.enemy.spd) * 0.02, 0, 0.3);
     if (Math.random() < dodge) {
       this.log(`${this.enemy.name}의 공격을 피했다!`);
@@ -227,7 +248,10 @@ export class BattleScene extends Phaser.Scene {
       let dmg = Math.max(1, Math.round(this.enemy.atk * rand(0.85, 1.15)) - Math.floor(s.stats.vit / 5));
       if (this.player.defending) dmg = Math.ceil(dmg / 2);
       s.hp = Math.max(0, s.hp - dmg);
-      this.cameras.main.shake(120, 0.006);
+      this.time.delayedCall(170, () => {
+        this.rioPlays('hurt');
+        this.cameras.main.shake(120, 0.006);
+      });
       this.log(`${this.enemy.name}의 공격! ${dmg} 피해.`);
     }
     this.refresh();
@@ -237,6 +261,8 @@ export class BattleScene extends Phaser.Scene {
 
   win() {
     this.over = true;
+    // 쓰러진 적은 가라앉으며 사라짐
+    this.tweens.add({ targets: this.enemySprite, alpha: 0, y: this.enemySprite.y + 20, delay: 350, duration: 600 });
     const s = this.state;
     const n = Phaser.Math.Between(1, 2);
     s.addItem(this.enemy.drop, n);
