@@ -1,71 +1,97 @@
-// 공통 UI 도우미: 패널, 버튼, 글꼴 스타일
-// 패널과 버튼은 직접 그린 9-slice 그림(ui_panel, ui_button…)을 2배로 키워 쓴다.
-// 글꼴은 한글 픽셀 글꼴 Galmuri11 Bold (OFL, public/assets/fonts).
+// Phaser 안에서 그리는 UI 도우미 (미니게임처럼 캔버스 위에 직접 그리는 화면용).
+// 메뉴, HUD, 전투 UI 는 HTML 층(src/dom.js, src/ui-theme.css)으로 그린다.
+// 여기 패널·버튼도 같은 모양(이끼색 판 + 놋쇠 테두리)이 되도록 Boot 에서 그림을 만든다.
 
 import { VIEW_W, VIEW_H, RES } from './view.js';
-import { isHD, artScale } from './sprites.js';
 
-export const PIXEL_FONT = 'Galmuri11';
-export const FONT = `"${PIXEL_FONT}", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
+export const UI_FONT = 'PretendardUI';
+export const FONT = `"${UI_FONT}", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
 
-// 도트 그림 9-slice: 8px 모서리를 2배로. 고화질(Canva) 그림: 모서리 픽셀 수(tools/art/make_hd.py UI 와 같음)를 1/RES 배로.
-const UI_SCALE = 2;
-const SLICE = 8;
-const UI_SLICES = { ui_panel: 36, ui_button: 22, ui_button_hover: 22, ui_button_disabled: 22 };
-
-// Galmuri11 은 12px 기준 글꼴이라, 정수배(12/24)에 가까울수록 또렷하다.
-// 본문은 18px(1.5배), 제목은 24px 이상으로 맞춘다.
-function pixelSize(size) {
-  if (size >= 28) return 36;
-  if (size >= 20) return 24;
-  if (size >= 13) return 18;
-  return 12;
-}
-
-export function textStyle(size = 18, color = '#f4ead5', extra = {}) {
+export function textStyle(size = 18, color = '#f6ecd3', extra = {}) {
   return {
     fontFamily: FONT,
-    fontSize: `${pixelSize(size)}px`,
+    fontSize: `${Math.round(size)}px`,
     color,
-    shadow: { offsetX: 2, offsetY: 2, color: '#120e0c', fill: true },
-    resolution: RES, // 카메라가 RES 배로 확대하므로 글자도 그만큼 촘촘히 그린다
+    fontStyle: size >= 22 ? 'bold' : '',
+    shadow: { offsetX: 0, offsetY: 2, color: '#0a1410', blur: 4, fill: true },
+    resolution: RES * 1.5, // 카메라가 RES 배로 확대하고 창도 더 커질 수 있어서 넉넉히
     ...extra,
   };
 }
 
-// 뒤에 깔린 화면을 어둡게 덮는다 (겹친 메뉴가 비쳐 보이지 않게)
+// 뒤에 깔린 화면을 어둡게 덮는다
 export function dim(scene, alpha = 0.6) {
-  return scene.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x0b0907, alpha)
+  return scene.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x08120e, alpha)
     .setOrigin(0, 0).setInteractive();
 }
 
-function slice(scene, key, x, y, w, h) {
-  const hd = isHD(key);
-  const sc = hd ? artScale(key) : UI_SCALE;
-  const m = hd ? UI_SLICES[key] : SLICE;
-  return scene.add.nineslice(x, y, key, null, w / sc, h / sc, m, m, m, m)
-    .setOrigin(0, 0).setScale(sc);
+// 둥근 사각형 판 그림을 2배 해상도로 만든다 (9-slice 용)
+const K = 2; // 그림 해상도 배율
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function makeSlice(scene, key, w, h, r, { top, bottom, border, inner }) {
+  if (scene.textures.exists(key)) return;
+  const tex = scene.textures.createCanvas(key, w * K, h * K);
+  const ctx = tex.getContext();
+  ctx.scale(K, K);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, top);
+  g.addColorStop(1, bottom);
+  roundRect(ctx, 1, 1, w - 2, h - 2, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  if (inner) {
+    roundRect(ctx, 4.5, 4.5, w - 9, h - 9, Math.max(2, r - 4));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = inner;
+    ctx.stroke();
+  }
+  tex.refresh();
 }
 
-// 패널 크기를 논리 크기(w, h)로 다시 잡는다
+// Boot 에서 한 번 부른다
+export function makeUiTextures(scene) {
+  makeSlice(scene, 'ui2_panel', 64, 64, 14, { top: '#213a31', bottom: '#152820', border: '#d6a54c', inner: 'rgba(214,165,76,0.35)' });
+  makeSlice(scene, 'ui2_btn', 48, 40, 10, { top: '#2c4c40', bottom: '#172d25', border: 'rgba(214,165,76,0.6)' });
+  makeSlice(scene, 'ui2_btn_hover', 48, 40, 10, { top: '#8a6526', bottom: '#4f3812', border: '#f3d68e' });
+  makeSlice(scene, 'ui2_btn_off', 48, 40, 10, { top: '#22302b', bottom: '#18221e', border: 'rgba(214,165,76,0.25)' });
+}
+
+const SLICES = { ui2_panel: 18, ui2_btn: 12, ui2_btn_hover: 12, ui2_btn_off: 12 };
+function slice(scene, key, x, y, w, h) {
+  const m = SLICES[key] * K;
+  return scene.add.nineslice(x, y, key, null, w * K, h * K, m, m, m, m)
+    .setOrigin(0, 0).setScale(1 / K);
+}
+
 export function resizePanel(box, w, h) {
   return box.setSize(w / box.scaleX, h / box.scaleY);
 }
 
 export function panel(scene, x, y, w, h, alpha = 1) {
-  return slice(scene, 'ui_panel', x, y, w, h).setAlpha(alpha);
+  return slice(scene, 'ui2_panel', x, y, w, h).setAlpha(alpha);
 }
 
 // 클릭 가능한 글자 버튼. disabled면 흐리게 보이고 눌리지 않는다.
-export function button(scene, x, y, label, onClick, { width = 260, disabled = false, size = 18, height } = {}) {
-  const h = height || Math.max(36, size + 18);
-  const bg = slice(scene, disabled ? 'ui_button_disabled' : 'ui_button', x, y, width, h);
-  const t = scene.add.text(x + 16, y + h / 2, label, textStyle(size, disabled ? '#7d7266' : '#f4ead5'))
-    .setOrigin(0, 0.5);
+export function button(scene, x, y, label, onClick, { width = 260, disabled = false, size = 16, height } = {}) {
+  const h = height || Math.max(36, size + 20);
+  const bg = slice(scene, disabled ? 'ui2_btn_off' : 'ui2_btn', x, y, width, h);
+  const t = scene.add.text(x + width / 2, y + h / 2, label, textStyle(size, disabled ? '#7d8778' : '#f6ecd3', { fontStyle: 'bold' }))
+    .setOrigin(0.5, 0.5);
   if (!disabled) {
     bg.setInteractive({ useHandCursor: true })
-      .on('pointerover', () => { bg.setTexture('ui_button_hover'); t.setColor('#ffe9a8'); })
-      .on('pointerout', () => { bg.setTexture('ui_button'); t.setColor('#f4ead5'); })
+      .on('pointerover', () => { bg.setTexture('ui2_btn_hover'); t.setColor('#fff3d2'); })
+      .on('pointerout', () => { bg.setTexture('ui2_btn'); t.setColor('#f6ecd3'); })
       .on('pointerdown', onClick);
   }
   return { bg, t, height: h, destroy() { bg.destroy(); t.destroy(); } };

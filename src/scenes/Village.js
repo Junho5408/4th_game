@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { ITEMS, QUESTS, SHOP, VILLAGE_AP } from '../data.js';
-import { button, dim, panel, textStyle } from '../ui.js';
+import {
+  mount, h, icon, panelEl, actRow, itemArt, keyNav, btn,
+} from '../dom.js';
 
 const PAGE = 12;
 
@@ -11,7 +13,6 @@ export class VillageScene extends Phaser.Scene {
   get state() { return this.registry.get('state'); }
 
   create() {
-    this.objs = [];
     this.tab = 'board';
     this.page = 0;
     const s = this.state;
@@ -20,94 +21,121 @@ export class VillageScene extends Phaser.Scene {
       this.leave();
       return;
     }
+    this.root = mount(this, 'village-root');
+    this.nav = keyNav(this, this.root, { back: () => this.leave(), columns: 1 });
     s.refreshBoard();
     this.game.events.emit('state-changed');
     this.render('마을 사람들이 반갑게 맞아 준다.');
   }
 
-  render(msg = '') {
-    this.objs.forEach((o) => o.destroy());
-    this.objs = [];
+  render(msg = '', bad = false) {
     const s = this.state;
-    const add = (o) => { this.objs.push(o); return o; };
-    add(dim(this, 0.8));
-    add(panel(this, 60, 40, 840, 560));
-    add(this.add.text(90, 60, `등불 마을   돈 ${s.coin}냥   의뢰 완료 ${s.questsDone}`, textStyle(24, '#f3c75f')));
-    [['board', '의뢰 게시판'], ['sell', '팔기'], ['buy', '사기']].forEach(([k, label], i) => {
-      add(button(this, 90 + i * 180, 100, `${this.tab === k ? '▶ ' : ''}${label}`, () => { this.tab = k; this.page = 0; this.render(); },
-        { width: 170, size: 17, height: 34 }));
+    const seg = (k, label, iconName) => h('button', {
+      class: `seg nav ${this.tab === k ? 'on' : ''}`, type: 'button', 'data-key': `tab-${k}`,
+      onclick: () => { this.tab = k; this.page = 0; this.render(); },
+    }, icon(iconName), label);
+    let body;
+    if (this.tab === 'board') body = this.renderBoard();
+    else if (this.tab === 'sell') body = this.renderSell();
+    else body = this.renderBuy();
+    const p = panelEl({ x: 60, y: 44, w: 840, hgt: 560, title: '등불 마을', iconName: 'village' },
+      h('div', { class: 'btn-row', style: { marginTop: '-4px', marginBottom: '14px' } },
+        h('div', { class: 'segs' },
+          seg('board', '의뢰 게시판', 'scroll'), seg('sell', '팔기', 'coin'), seg('buy', '사기', 'bag')),
+        h('div', { class: 'spacer' }),
+        h('span', { class: 'chipc' }, icon('coin', 'tiny'), `${s.coin}냥`),
+        h('span', { class: 'chipc' }, `의뢰 완료 ${s.questsDone}`)),
+      body,
+      h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '18px' } },
+        h('div', { class: `msg ${bad ? 'bad' : ''}`, style: { flex: 1 } }, msg || ''),
+        h('div', { class: 'spacer' }),
+        btn('숲으로 돌아가기', () => this.leave(), { iconName: 'back', key: 'leave' })));
+    this.root.replaceChildren(h('div', { class: 'veil dark' }), p);
+    this.nav.refresh();
+  }
+
+  needChips(need) {
+    const s = this.state;
+    return Object.entries(need).map(([id, n]) => {
+      const real = s.itemOf(id);
+      const have = s.count(real);
+      return h('span', { class: `chipc ${have >= n ? 'ok' : 'lack'}` }, itemArt(real), `${ITEMS[real].name} ${have}/${n}`);
     });
-    if (this.tab === 'board') this.renderBoard(add);
-    if (this.tab === 'sell') this.renderSell(add);
-    if (this.tab === 'buy') this.renderBuy(add);
-    if (msg) add(this.add.text(90, 512, msg, textStyle(16, '#9fe3a0', { wordWrap: { width: 590 } })));
-    add(button(this, 700, 548, '숲으로 돌아가기', () => this.leave(), { width: 180, size: 17, height: 34 }));
   }
 
-  needText(need) {
+  renderBoard() {
     const s = this.state;
-    return Object.entries(need).map(([id, n]) => `${ITEMS[s.itemOf(id)].name} ${s.count(s.itemOf(id))}/${n}`).join(', ');
-  }
-
-  renderBoard(add) {
-    const s = this.state;
-    let y = 160;
-    if (!s.board.length) add(this.add.text(90, y, '오늘 의뢰는 다 끝냈어요. 내일 새 의뢰가 붙어요.', textStyle(17)));
-    s.board.forEach((qid) => {
+    if (!s.board.length) return h('div', { class: 'muted', style: { padding: '40px 0', textAlign: 'center' } }, '오늘 의뢰는 다 끝냈어요. 내일 새 의뢰가 붙어요.');
+    return h('div', { class: 'list' }, s.board.map((qid) => {
       const q = QUESTS.find((x) => x.id === qid);
       const ok = s.hasAll(q.need);
-      add(this.add.text(90, y, q.text, textStyle(17, '#f4ead5')));
-      add(this.add.text(110, y + 28, `필요: ${this.needText(q.need)}   보상: ${q.coin}냥, 빛 +3`, textStyle(14, ok ? '#d8ccb4' : '#9a8f80')));
-      add(button(this, 700, y + 4, '납품하기', () => {
-        const r = s.completeQuest(qid);
-        let m = `"고마워요, 마녀님!" ${r.q.coin}냥을 받았다.`;
-        if (r.recipe) m += ` 답례로 레시피를 배웠다: ${ITEMS[r.recipe].name}`;
-        s.checkAlignSpells().forEach((sp) => { m += ` 새 마법을 깨달았다: ${sp.name}`; });
-        this.game.events.emit('state-changed');
-        this.render(m);
-      }, { width: 170, size: 17, height: 34, disabled: !ok }));
-      y += 100;
-    });
+      const [who, what] = q.text.split(': ');
+      return h('div', { class: 'quest' },
+        h('div', { class: 'qicon' }, icon('scroll')),
+        h('div', { class: 'qbody' },
+          h('div', { class: 'qwho' }, who),
+          h('b', {}, what || q.text),
+          h('div', { class: 'chips' }, this.needChips(q.need)),
+        ),
+        h('div', { class: 'qside' },
+          h('div', { class: 'reward' }, icon('coin', 'tiny'), `${q.coin}냥 · 빛 +3`),
+          btn('납품하기', () => {
+            const r = s.completeQuest(qid);
+            let m = `"고마워요, 마녀님!" ${r.q.coin}냥을 받았다.`;
+            if (r.recipe) m += ` 답례로 레시피를 배웠다: ${ITEMS[r.recipe].name}`;
+            s.checkAlignSpells().forEach((sp) => { m += ` 새 마법을 깨달았다: ${sp.name}`; });
+            this.game.events.emit('state-changed');
+            this.render(m);
+          }, { cls: ok ? 'gold small' : 'small', disabled: !ok, key: `q-${qid}` })));
+    }));
   }
 
-  renderSell(add) {
+  renderSell() {
     const s = this.state;
     const ids = Object.keys(s.inv).filter((id) => ITEMS[id].price > 0);
+    if (!ids.length) return h('div', { class: 'muted', style: { padding: '40px 0', textAlign: 'center' } }, '팔 물건이 없어요.');
     const pages = Math.max(1, Math.ceil(ids.length / PAGE));
     this.page = Math.min(this.page, pages - 1);
-    ids.slice(this.page * PAGE, this.page * PAGE + PAGE).forEach((id, i) => {
+    const rows = ids.slice(this.page * PAGE, this.page * PAGE + PAGE).map((id) => {
       const it = ITEMS[id];
-      const x = 90 + (i % 2) * 400;
-      const y = 154 + Math.floor(i / 2) * 50;
-      add(button(this, x, y, `${it.name} x${s.count(id)} → ${it.price}냥`, () => {
-        s.removeItem(id);
-        s.coin += it.price;
-        this.game.events.emit('state-changed');
-        this.render(`${it.name}을(를) ${it.price}냥에 팔았다.`);
-      }, { width: 380, size: 17, height: 34 }));
+      return actRow({
+        art: itemArt(id), title: `${it.name} ×${s.count(id)}`, desc: it.desc || '', key: `s-${id}`, cls: 'compact',
+        cost: h('span', { class: 'chipc' }, icon('coin', 'tiny'), `${it.price}냥에 팔기`),
+        onClick: () => {
+          s.removeItem(id);
+          s.coin += it.price;
+          this.game.events.emit('state-changed');
+          this.render(`${it.name}을(를) ${it.price}냥에 팔았다.`);
+        },
+      });
     });
-    if (!ids.length) add(this.add.text(90, 160, '팔 물건이 없어요.', textStyle(17)));
-    if (pages > 1) {
-      add(button(this, 620, 100, '◀', () => { this.page = (this.page + pages - 1) % pages; this.render(); }, { width: 50, size: 17, height: 34 }));
-      add(button(this, 680, 100, '▶', () => { this.page = (this.page + 1) % pages; this.render(); }, { width: 50, size: 17, height: 34 }));
-    }
+    return [
+      h('div', { class: 'grid', style: { gridTemplateColumns: '1fr 1fr', gap: '7px 18px' } }, rows),
+      pages > 1 ? h('div', { class: 'pager', style: { marginTop: '10px' } },
+        btn('', () => { this.page = (this.page + pages - 1) % pages; this.render(); }, { cls: 'small icon-only ghost', iconName: 'prev', key: 'prev' }),
+        `${this.page + 1} / ${pages}`,
+        btn('', () => { this.page = (this.page + 1) % pages; this.render(); }, { cls: 'small icon-only ghost', iconName: 'next', key: 'next' })) : null,
+    ];
   }
 
-  renderBuy(add) {
+  renderBuy() {
     const s = this.state;
-    SHOP.forEach(([id, cost], i) => {
+    const rows = SHOP.map(([id, cost]) => {
       const it = ITEMS[id];
-      const x = 90 + (i % 2) * 400;
-      const y = 154 + Math.floor(i / 2) * 60;
       const owned = it.kind === 'rbook' && (s.count(id) > 0 || it.recipes.every((r) => s.knows(r)));
-      add(button(this, x, y, `${it.name} - ${cost}냥${owned ? ' (이미 있음)' : ''}`, () => {
-        s.coin -= cost;
-        s.addItem(id);
-        this.game.events.emit('state-changed');
-        this.render(`${it.name}을(를) 샀다.${it.kind === 'rbook' ? ' 오두막 가방에서 읽을 수 있어요.' : ''}`);
-      }, { width: 380, size: 17, height: 34, disabled: s.coin < cost || owned }));
-      if (it.desc) add(this.add.text(x + 8, y + 36, it.desc, textStyle(12, '#a89a82')));
+      return actRow({
+        art: itemArt(id), title: it.name, desc: owned ? '이미 있어요' : (it.desc || ''), key: `b-${id}`, cls: 'compact',
+        disabled: s.coin < cost || owned,
+        cost: h('span', { class: `chipc ${s.coin < cost ? 'lack' : ''}` }, icon('coin', 'tiny'), `${cost}냥`),
+        onClick: () => {
+          s.coin -= cost;
+          s.addItem(id);
+          this.game.events.emit('state-changed');
+          this.render(`${it.name}을(를) 샀다.${it.kind === 'rbook' ? ' 오두막 가방에서 읽을 수 있어요.' : ''}`);
+        },
+      });
     });
+    return h('div', { class: 'grid', style: { gridTemplateColumns: '1fr 1fr', gap: '7px 18px' } }, rows);
   }
 
   leave() {
