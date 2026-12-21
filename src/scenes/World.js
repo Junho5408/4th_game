@@ -67,15 +67,17 @@ export class WorldScene extends Phaser.Scene {
     this.keys.SPACE.on('down', () => this.interact());
     this.keys.E.on('down', () => this.interact());
 
-    this.events.off('resume');
-    this.events.on('resume', () => {
+    // (다른 곳에서 붙인 resume 리스너까지 지우지 않도록 내 것만 붙였다 뗀다)
+    const onResume = () => {
       this.keys.SPACE.reset();
       this.keys.E.reset();
       // 전투에서 도망친 직후 같은 몬스터와 바로 다시 붙지 않도록 잠깐 유예
       this.graceUntil = this.time.now + 1500;
       this.refreshNodes();
       this.game.events.emit('state-changed');
-    });
+    };
+    this.events.on('resume', onResume);
+    this.events.once('shutdown', () => this.events.off('resume', onResume));
 
     this.game.events.emit('state-changed');
     // 상단 표시(Hud)가 같은 순간에 만들어지므로 한 박자 뒤에 알린다

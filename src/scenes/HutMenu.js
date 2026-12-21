@@ -20,8 +20,10 @@ export class HutMenuScene extends Phaser.Scene {
     this.root = mount(this, 'hut-root');
     this.nav = keyNav(this, this.root, { back: () => this.close() });
     this.render();
-    this.events.off('resume');
-    this.events.on('resume', () => this.render());
+    // 화면을 다시 보이게 하는 mount 의 resume 리스너는 남겨 두고, 내 것만 붙였다 뗀다
+    const onResume = () => this.render();
+    this.events.on('resume', onResume);
+    this.events.once('shutdown', () => this.events.off('resume', onResume));
   }
 
   render(note = '') {
