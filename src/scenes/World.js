@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { enemyTexture, artScale } from '../sprites.js';
 import { MAP_ZOOM } from '../view.js';
+import { WALK_RIG } from '../walkRig.js';
 import { GATHER, SPAWNS, MONSTERS, ITEMS, GATHER_AP, TRAVEL_AP } from '../data.js';
 
 const W = 1600;
@@ -43,6 +44,7 @@ export class WorldScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.solids);
     this.playerShadow = this.addShadow(spawn.x, spawn.y + 30, 34);
+    this.buildWalker();
     this.nextDust = 0;
     this.ambience(zone);
 
@@ -281,7 +283,8 @@ export class WorldScene extends Phaser.Scene {
     const hut = this.addProp(800, 366, 'hut');
     this.addShadow(800, 360, hut.displayWidth * 0.95, 0.9);
     this.addGlow(842, 300, 0xffc46b, 60, 400); // 문 옆 등불
-    this.addBlock(800, 330, hut.displayWidth * 0.8, 60);
+    // 집 바닥 면적만 막는다 (지붕 쪽은 뒤로 지나가면 집에 가려진다)
+    this.addBlock(800, 338, hut.displayWidth * 0.78, 52);
     this.interactables.push({
       x: 800, y: 380, label: '오두막에 들어가기',
       act: () => this.openHut(),
@@ -325,7 +328,8 @@ export class WorldScene extends Phaser.Scene {
 
   buildGatherNodes(zone) {
     this.nodes = GATHER[zone].map((n, i) => {
-      const img = this.add.image(n.x, n.y, n.item).setScale(artScale(n.item)).setDepth(n.y);
+      const img = this.add.image(n.x, n.y, n.item).setScale(artScale(n.item));
+      img.setDepth(n.y + img.displayHeight * 0.5);
       this.addShadow(n.x, n.y + img.displayHeight * 0.5, img.displayWidth * 0.8, 0.5);
       // 채집할 수 있는 것은 살짝 떠올랐다 내려앉기를 반복
       this.tweens.add({ targets: img, y: n.y - 3, duration: 1100 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -375,6 +379,76 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  // 맵에서 걷는 리오: 몸 + 다리 두 개 (방향별 그림은 tools/art/make_walk.py 가 만든다)
+  // 물리 몸체(this.player)는 보이지 않게 두고, 그림은 발밑 위치를 따라다니는 컨테이너로 그린다.
+  buildWalker() {
+    if (!this.textures.exists('witch_down_body')) return;
+    this.player.setVisible(false);
+    const s = artScale('witch');
+    this.walker = { phase: 0, dir: 'down', flip: false, views: {} };
+    const root = this.add.container(this.player.x, this.player.y);
+    Object.entries(WALK_RIG).forEach(([dir, r]) => {
+      const c = this.add.container(0, 0);
+      const legPivot = (i) => {
+        if (r.split == null) return (r.legX[0] + r.legX[1]) / 2;
+        return i === 0 ? (r.legX[0] + r.split) / 2 : (r.split + r.legX[1]) / 2;
+      };
+      const leg = (key, i) => {
+        const px = legPivot(i);
+        return this.add.image((px - r.w / 2) * s, (r.hip - r.h) * s, key)
+          .setOrigin(px / r.w, r.hip / r.h).setScale(s);
+      };
+      const legA = leg(`witch_${dir}_leg_a`, 0);
+      const legB = leg(`witch_${dir}_leg_b`, 1);
+      const body = this.add.image(0, 0, `witch_${dir}_body`).setOrigin(0.5, 1).setScale(s);
+      // 옆모습은 뒤쪽 다리를 몸 뒤에, 앞/뒤 모습은 두 다리 모두 몸 아래에
+      c.add(dir === 'side' ? [legB, body, legA] : [legA, legB, body]);
+      c.setVisible(dir === 'down');
+      root.add(c);
+      this.walker.views[dir] = { c, body, legA, legB, legY: (r.hip - r.h) * s };
+    });
+    this.walker.root = root;
+  }
+
+  animateWalker(vx, vy, foot) {
+    const w = this.walker;
+    if (!w) return;
+    const dt = this.game.loop.delta / 1000;
+    const moving = vx || vy;
+    if (moving) {
+      if (Math.abs(vy) > Math.abs(vx)) w.dir = vy < 0 ? 'up' : 'down';
+      else { w.dir = 'side'; w.flip = vx < 0; }
+      w.phase += dt * Math.PI * 2 * 2.1; // 초당 약 2걸음 사이클
+    } else {
+      // 멈추면 다리를 부드럽게 모은다
+      w.phase = Phaser.Math.Linear(w.phase, Math.round(w.phase / Math.PI) * Math.PI, Math.min(1, dt * 10));
+    }
+    Object.entries(w.views).forEach(([dir, v]) => v.c.setVisible(dir === w.dir));
+    const v = w.views[w.dir];
+    const p = w.phase;
+    const sin = Math.sin(p);
+    // 걷기 세기를 서서히 올리고 내려서 출발/정지가 뚝 끊기지 않게
+    w.amp = Phaser.Math.Linear(w.amp || 0, moving ? 1 : 0, Math.min(1, dt * 12));
+    const step = w.amp;
+    if (w.dir === 'side') {
+      v.legA.setAngle(sin * 26 * step).setY(v.legY);
+      v.legB.setAngle(-sin * 26 * step).setY(v.legY);
+      v.body.setAngle(3 * step);
+    } else {
+      // 앞/뒤: 무릎을 들어 올리듯 다리를 번갈아 들고 살짝 짧게
+      const la = Math.max(0, sin) * step;
+      const lb = Math.max(0, -sin) * step;
+      v.legA.setY(v.legY - la * 3).setScale(v.legA.scaleX, artScale('witch') * (1 - la * 0.12)).setAngle(0);
+      v.legB.setY(v.legY - lb * 3).setScale(v.legB.scaleX, artScale('witch') * (1 - lb * 0.12)).setAngle(0);
+      v.body.setAngle(sin * 2 * step);
+    }
+    // 몸 들썩임: 한 걸음마다 한 번 (멈춰 있으면 숨쉬기)
+    const bob = -Math.abs(Math.cos(p)) * 1.6 * step;
+    const breath = moving ? 1 : 1 + 0.012 * Math.sin(this.time.now / 600);
+    v.body.setY(bob).setScale(artScale('witch'), artScale('witch') * breath);
+    w.root.setPosition(this.player.x, foot).setScale(w.flip && w.dir === 'side' ? -1 : 1, 1).setDepth(foot);
+  }
+
   update() {
     if (!this.player) return;
     const k = this.keys;
@@ -386,11 +460,10 @@ export class WorldScene extends Phaser.Scene {
     if (k.DOWN.isDown || k.S.isDown) vy += 1;
     const v = new Phaser.Math.Vector2(vx, vy).normalize().scale(SPEED);
     this.player.setVelocity(v.x, v.y);
-    if (vx !== 0) this.player.setFlipX(vx < 0);
-    // 걸을 때 살짝 좌우로 흔들리며 통통 걷는 느낌 + 발밑 흙먼지
+    // 걷기 동작 (방향별 그림 + 다리 번갈아 + 몸 들썩임) + 발밑 흙먼지
     const moving = vx || vy;
-    this.player.setAngle(moving ? Math.sin(this.time.now / 70) * 5 : 0);
     const foot = this.player.y + this.player.displayHeight * 0.45;
+    this.animateWalker(vx, vy, foot);
     if (this.playerShadow) this.playerShadow.setPosition(this.player.x, foot);
     if (moving && this.time.now > this.nextDust && this.textures.exists('fx_dust')) {
       this.nextDust = this.time.now + 180;
@@ -398,10 +471,14 @@ export class WorldScene extends Phaser.Scene {
         .setScale(artScale('fx_dust') * 0.6).setDepth(foot - 1).setAlpha(0.7);
       this.tweens.add({ targets: d, alpha: 0, scale: artScale('fx_dust') * 1.3, y: foot - 6, duration: 450, onComplete: () => d.destroy() });
     }
+    // 앞뒤 순서는 '발밑 높이'로 정한다 (가운데 높이로 하면 집이나 나무 앞에 서 있어도 뒤로 숨는다)
     this.monsters.forEach((m) => {
-      if (m.shadow && m.sprite.active) m.shadow.setPosition(m.sprite.x, m.sprite.y + m.sprite.displayHeight * 0.45);
+      if (!m.sprite.active) return;
+      const mf = m.sprite.y + m.sprite.displayHeight * 0.45;
+      m.sprite.setDepth(mf);
+      if (m.shadow) m.shadow.setPosition(m.sprite.x, mf);
     });
-    this.player.setDepth(this.player.y);
+    this.player.setDepth(foot);
 
     for (const m of this.monsters) {
       if (this.time.now < (this.graceUntil || 0)) break;

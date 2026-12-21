@@ -10,6 +10,8 @@ Canva AI 로 뽑고 배경을 지운 원화입니다. `tools/art/make_hd.py` 가
 | tree.png | 나무 | MAHeVg9RxlA / MAHeVnJFs3Q |
 | hut.png | 오두막 | MAHeVvdcF2Q / MAHeVo62NME |
 | rio_map.png | 맵에서 걷는 리오 (2등신) | MAHeVplFvTI / MAHeVuv8Hqk |
+| rio_map_back.png | 리오 뒷모습 (걷기용, rio_map 참고 이미지로 생성) | MAHeV6JKuwY / MAHeV_QtI14 |
+| rio_map_side.png | 리오 옆모습 (걷기용, 오른쪽 보기) | MAHeV2T6ts8 / MAHeV0YU25w |
 | gate.png | 이끼 골짜기 관문 | MAHeVtDr8Gk / MAHeVuxYWVw |
 | herb.png, water.png, twig.png | 채집물 (200px 미리보기로 충분) | MAHeVlWi0z4, MAHeVj8axn8, MAHeVl6x3v4 |
 
