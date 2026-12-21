@@ -1,5 +1,5 @@
 """Cuts the Canva-generated Rio art (art/rio-canva) into the 9 rig parts
-used by live2d-test/index.html.
+used by live2d-test/index.html (10 files: the hat is split in two).
 
   back_hair.png  <- hair_back.png (as is)
   body.png       <- body.png with the viewer-right arm removed
@@ -8,7 +8,9 @@ used by live2d-test/index.html.
   front_hair.png <- the hair of face_open.png, same canvas as head.png
   pupil.png      <- both irises of face_open.png, same canvas as head.png
   eyelid.png     <- closed eyes taken from face_closed.png, same canvas as head.png
-  hat.png, lantern.png <- as is
+  hat_front.png  <- hat.png without its dark inside (crown, band, brim top, rim)
+  hat_back.png   <- the dark inside of the hat, drawn behind the head
+  lantern.png    <- as is
 
 Usage: python3 tools/art/cut_rio_parts.py [src_dir] [out_dir]
 """
@@ -120,14 +122,14 @@ def cut_face():
     closed = Image.open(os.path.join(SRC, 'face_closed.png')).convert('RGBA')
     scale = (EYES_OPEN[1][0] - EYES_OPEN[0][0]) / (EYES_CLOSED[1][0] - EYES_CLOSED[0][0])
     eyelid = np.zeros_like(face, dtype=float)
-    rx, ry = 92, 66
+    rx, ry = 108, 76
     for (ox, oy), (cx, cy) in zip(EYES_OPEN, EYES_CLOSED):
         bw, bh = int(rx / scale) + 4, int(ry / scale) + 4
         patch = closed.crop((cx - bw, cy - bh, cx + bw, cy + bh))
         patch = patch.resize((int(patch.width * scale), int(patch.height * scale)), Image.LANCZOS)
         p = np.array(patch).astype(float)
         px, py = ox - patch.width // 2, oy - patch.height // 2
-        m = ellipse_mask((patch.height, patch.width), patch.width / 2, patch.height / 2, rx - 8, ry - 8, feather=6)
+        m = ellipse_mask((patch.height, patch.width), patch.width / 2, patch.height / 2 - 12, rx - 14, ry - 22, feather=5)
         p[..., 3] *= m
         eyelid[py:py + patch.height, px:px + patch.width] = np.maximum(
             eyelid[py:py + patch.height, px:px + patch.width], p)
@@ -165,11 +167,34 @@ def cut_body():
     save(out, 'body.png')
 
 
+# brim edge between the top surface and the dark inside of the hat (hat.png 1011x693)
+HAT_LINE = [(0, 540), (15, 530), (120, 490), (250, 480), (500, 495), (750, 500), (900, 505), (990, 530), (1011, 540)]
+
+
+def cut_hat():
+    hat = load('hat.png')
+    h, w = hat.shape[:2]
+    a = hat[..., 3] > 20
+    xs = np.arange(w)
+    line = np.interp(xs, [p[0] for p in HAT_LINE], [p[1] for p in HAT_LINE])
+    yy = np.mgrid[0:h, 0:w][0]
+    below = yy > line[None, :] + 4
+    inner = np.array(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(29))) > 127
+    back = a & below & inner          # inside of the hat: goes behind the head
+    front = hat.copy()
+    front[back, 3] = 0                # crown, band, brim top and the rim edge: in front of the head
+    rear = hat.copy()
+    rear[~back, 3] = 0
+    save(front, 'hat_front.png')
+    save(rear, 'hat_back.png')
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     cut_face()
     cut_body()
-    for src, dst in (('hair_back.png', 'back_hair.png'), ('hat.png', 'hat.png'), ('lantern.png', 'lantern.png')):
+    cut_hat()
+    for src, dst in (('hair_back.png', 'back_hair.png'), ('lantern.png', 'lantern.png')):
         Image.open(os.path.join(SRC, src)).save(os.path.join(OUT, dst))
     print('parts written to', OUT)
 

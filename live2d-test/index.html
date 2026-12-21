@@ -46,17 +46,19 @@ const PARTS_DIR = new URLSearchParams(location.search).get('parts') || 'parts';
 
 const CONFIG = {
   body:       { parent: null,   x: 0,   y: 0,   pivotX: 333, pivotY: 1040, scale: 1,    w: 667,  h: 1056 },
-  head:       { parent: 'body', x: 336, y: 40,  pivotX: 415, pivotY: 880,  scale: 0.47, w: 824,  h: 1042 },
+  head:       { parent: 'body', x: 336, y: 40,  pivotX: 415, pivotY: 880,  scale: 0.34, w: 824,  h: 1042 },
   back_hair:  { parent: 'head', x: 412, y: 30,  pivotX: 463, pivotY: 20,   scale: 1.02, w: 925,  h: 952,  sway: 1.0 },
   pupil:      { parent: 'head', x: 0,   y: 0,   pivotX: 0,   pivotY: 0,    scale: 1,    w: 824,  h: 1042 },
   eyelid:     { parent: 'head', x: 417, y: 455, pivotX: 417, pivotY: 455,  scale: 1,    w: 824,  h: 1042 },
   front_hair: { parent: 'head', x: 0,   y: 0,   pivotX: 0,   pivotY: 0,    scale: 1,    w: 824,  h: 1042 },
-  hat:        { parent: 'head', x: 412, y: 300, pivotX: 506, pivotY: 560,  scale: 1.05, w: 1011, h: 693,  sway: 1.0 },
+  // 모자는 두 장: hat_back(모자 안쪽, 머리 뒤) + hat_front(꼭대기·챙, 머리 앞). 둘은 같이 움직인다.
+  hat_back:   { parent: 'head', x: 412, y: 215, pivotX: 506, pivotY: 560,  scale: 1.05, w: 1011, h: 693 },
+  hat_front:  { parent: 'head', x: 412, y: 215, pivotX: 506, pivotY: 560,  scale: 1.05, w: 1011, h: 693,  sway: 1.0 },
   arm:        { parent: 'body', x: 420, y: 120, pivotX: 420, pivotY: 120,  scale: 1,    w: 667,  h: 1056 },
   lantern:    { parent: 'arm',  x: 628, y: 392, pivotX: 195, pivotY: 12,   scale: 0.34, w: 390,  h: 958,  sway: 6.0 },
 };
 // 그리는 순서 (뒤 -> 앞)
-const Z_ORDER = ['back_hair', 'body', 'head', 'pupil', 'eyelid', 'front_hair', 'hat', 'arm', 'lantern'];
+const Z_ORDER = ['back_hair', 'hat_back', 'body', 'head', 'pupil', 'eyelid', 'front_hair', 'hat_front', 'arm', 'lantern'];
 
 const PARAMS = {
   breathPeriod: 3.6,   // 초
@@ -173,7 +175,7 @@ function update(t, dt) {
 
   // 진자 물리: 부모가 움직이면 늦게 따라오며 흔들림
   computeWorld();
-  for (const name of ['back_hair', 'hat', 'lantern']) {
+  for (const name of ['back_hair', 'hat_front', 'lantern']) {
     const c = CONFIG[name];
     const s = state[name];
     const parentM = world[c.parent];
@@ -197,6 +199,9 @@ function update(t, dt) {
     s.prev = p;
     s.parentAngPrev = pAng;
   }
+  // 모자 뒤쪽은 앞쪽과 한 몸처럼 같이 움직임 (위치도 앞쪽 슬라이더를 따라감)
+  Object.assign(CONFIG.hat_back, { x: CONFIG.hat_front.x, y: CONFIG.hat_front.y, pivotX: CONFIG.hat_front.pivotX, pivotY: CONFIG.hat_front.pivotY, scale: CONFIG.hat_front.scale });
+  state.hat_back.phi = state.hat_front.phi;
   // 랜턴은 중력 방향을 유지하려고 부모 기울기를 상쇄
   state.lantern.rot = -(state.arm.rot + state.body.rot);
   computeWorld();
