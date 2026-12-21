@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><defs>
+<linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#8f4c2c"/><stop offset="0.55" stop-color="#6e3820"/><stop offset="1" stop-color="#4a2314"/>
+</linearGradient>
+<linearGradient id="hairBack" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#5e2f1b"/><stop offset="1" stop-color="#3a1b10"/>
+</linearGradient>
+<radialGradient id="skin" cx="0.45" cy="0.4" r="0.7">
+  <stop offset="0" stop-color="#fff0e4"/><stop offset="0.7" stop-color="#fbd9c2"/><stop offset="1" stop-color="#efbfa2"/>
+</radialGradient>
+<linearGradient id="cloak" x1="0" y1="0" x2="1" y2="0.3">
+  <stop offset="0" stop-color="#4f9a7a"/><stop offset="0.45" stop-color="#2f6b5a"/><stop offset="1" stop-color="#1b3f37"/>
+</linearGradient>
+<linearGradient id="cloakDark" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#2f6b5a"/><stop offset="1" stop-color="#173831"/>
+</linearGradient>
+<linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#7a5bc0"/><stop offset="0.5" stop-color="#4b3584"/><stop offset="1" stop-color="#2a1f45"/>
+</linearGradient>
+<linearGradient id="dress" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#fbf3dc"/><stop offset="1" stop-color="#d6c6a4"/>
+</linearGradient>
+<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#f6e0a4"/><stop offset="0.5" stop-color="#c9a96b"/><stop offset="1" stop-color="#7a5a2e"/>
+</linearGradient>
+<radialGradient id="iris" cx="0.5" cy="0.35" r="0.65">
+  <stop offset="0" stop-color="#ffe7a0"/><stop offset="0.45" stop-color="#e0a23e"/><stop offset="0.85" stop-color="#8a4f1c"/><stop offset="1" stop-color="#4a2410"/>
+</radialGradient>
+<radialGradient id="flame" cx="0.5" cy="0.6" r="0.6">
+  <stop offset="0" stop-color="#fffbe0"/><stop offset="0.4" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a842"/>
+</radialGradient>
+<radialGradient id="glass" cx="0.5" cy="0.55" r="0.65">
+  <stop offset="0" stop-color="#fff6c8"/><stop offset="0.6" stop-color="#ffd56b" stop-opacity="0.95"/><stop offset="1" stop-color="#e08a35" stop-opacity="0.9"/>
+</radialGradient>
+<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+  <stop offset="0" stop-color="#fff2b0" stop-opacity="0.9"/><stop offset="0.35" stop-color="#ffd56b" stop-opacity="0.45"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<!-- boots -->
+<path d="M252,790 L290,790 L292,858 C292,868 250,870 244,862 C240,850 248,835 252,820 Z" fill="#4a2e1e" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M310,790 L348,790 L352,820 C356,835 360,850 356,862 C350,870 308,868 308,858 Z" fill="#3d2619" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M256,800 L262,850" stroke="#7a5232" stroke-width="4" stroke-linecap="round"/>
+<!-- skirt -->
+<path d="M252,430 L348,430 L372,800 C330,815 270,815 228,800 Z" fill="url(#dress)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M285,560 C282,650 280,720 276,800 M318,560 C322,650 326,720 330,800" fill="none" stroke="#bfae8c" stroke-width="3"/>
+<!-- belt -->
+<path d="M250,515 L350,515 L352,537 L248,537 Z" fill="#5a3a24" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="288" y="512" width="24" height="28" rx="4" fill="url(#brass)" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- cloak panels -->
+<path d="M232,362 C206,368 190,384 186,412 L158,800 C196,818 238,816 264,802 L262,430 C258,400 248,378 232,362 Z"
+ fill="url(#cloak)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M368,362 C394,368 410,384 414,412 L442,800 C404,818 362,816 336,802 L338,430 C342,400 352,378 368,362 Z"
+ fill="url(#cloakDark)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M200,500 C196,600 190,700 182,790 M232,560 C232,640 230,720 228,800 M400,500 C404,600 410,700 418,790"
+ fill="none" stroke="#173831" stroke-width="3" opacity="0.55"/>
+<path d="M210,450 C206,520 204,600 198,680" fill="none" stroke="#7ec4a2" stroke-width="3" opacity="0.5"/>
+<!-- cloak hem trim -->
+<path d="M160,790 C198,808 238,806 264,792" fill="none" stroke="#c9a96b" stroke-width="5"/>
+<path d="M336,792 C362,806 402,808 440,790" fill="none" stroke="#9a7740" stroke-width="5"/>
+<!-- left arm (hanging) -->
+<path d="M222,380 C196,420 180,500 172,585 C185,598 205,600 218,592 C222,520 230,455 246,412 Z" fill="url(#cloak)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M190,480 C186,520 184,555 182,580" fill="none" stroke="#7ec4a2" stroke-width="3" opacity="0.5"/>
+<ellipse cx="196" cy="606" rx="15" ry="17" fill="url(#skin)" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- neck -->
+<path d="M284,310 L316,310 L318,368 L282,368 Z" fill="#f3c9ad"/>
+<path d="M284,330 C295,342 305,342 316,330 L316,318 L284,318 Z" fill="#e0a98c"/>
+<!-- capelet -->
+<path d="M214,372 C248,348 352,348 386,372 C402,398 398,432 382,450 C340,462 260,462 218,450 C202,432 198,398 214,372 Z"
+ fill="#2f6b5a" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M218,446 C260,458 340,458 382,446" fill="none" stroke="#c9a96b" stroke-width="4"/>
+<path d="M232,380 C240,400 244,420 246,446 M368,380 C360,400 356,420 354,446" fill="none" stroke="#1b3f37" stroke-width="3"/>
+<!-- collar and brooch -->
+<path d="M270,352 L300,378 L330,352 L326,372 L300,392 L274,372 Z" fill="#fbf3dc" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="300" cy="400" r="15" fill="url(#brass)" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="300" cy="400" r="8" fill="#6fd49a" stroke="#2f6b5a" stroke-width="2"/>
+<circle cx="297" cy="397" r="2.5" fill="#ffffff"/>
+</svg>

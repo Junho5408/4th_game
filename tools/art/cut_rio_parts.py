@@ -1,0 +1,202 @@
+"""Cuts the Canva-generated Rio art (art/rio-canva) into the 9 rig parts
+used by live2d-test/index.html (10 files: the hat is split in two).
+
+  back_hair.png  <- hair_back.png (as is)
+  body.png       <- body.png with the viewer-right arm removed
+  arm.png        <- that arm (sleeve + hand), same canvas as body.png
+  head.png       <- face_open.png without hair; forehead and irises filled
+  front_hair.png <- the hair of face_open.png, same canvas as head.png
+  pupil.png      <- both irises of face_open.png, same canvas as head.png
+  eyelid.png     <- closed eyes taken from face_closed.png, same canvas as head.png
+  hat_front.png  <- hat.png without its dark inside (crown, band, brim top, rim)
+  hat_back.png   <- the dark inside of the hat, drawn behind the head
+  lantern.png    <- as is
+
+Usage: python3 tools/art/cut_rio_parts.py [src_dir] [out_dir]
+"""
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+SRC = sys.argv[1] if len(sys.argv) > 1 else 'art/rio-canva'
+OUT = sys.argv[2] if len(sys.argv) > 2 else 'live2d-test/parts'
+
+# measured on face_open.png (824x1042) / face_closed.png (831x1019)
+EYES_OPEN = [(297, 516), (537, 516)]
+EYES_CLOSED = [(285, 522), (545, 522)]
+IRIS = (41, 47)            # iris ellipse radii
+FOREHEAD = (215, 230, 615, 640)   # area inside the face where hair gets replaced by skin
+# viewer-right arm on body.png (667x1056)
+ARM_POLY = [(405, 92), (470, 112), (540, 200), (600, 290), (667, 340), (667, 430), (590, 430),
+            (540, 372), (490, 322), (440, 262), (410, 232), (402, 170)]
+
+
+def load(name):
+    return np.array(Image.open(os.path.join(SRC, name)).convert('RGBA'))
+
+
+def save(arr, name):
+    Image.fromarray(arr.astype(np.uint8), 'RGBA').save(os.path.join(OUT, name))
+
+
+def hsv(arr):
+    rgb = arr[..., :3].astype(float) / 255
+    mx = rgb.max(-1)
+    mn = rgb.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    return s, mx
+
+
+def dilate(mask, r):
+    m = Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(r * 2 + 1))
+    return np.array(m) > 127
+
+
+def ellipse_mask(shape, cx, cy, rx, ry, feather=0):
+    h, w = shape
+    m = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(m).ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
+    if feather:
+        m = m.filter(ImageFilter.GaussianBlur(feather))
+    return np.array(m).astype(float) / 255
+
+
+def poly_mask(shape, pts):
+    h, w = shape
+    m = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    return np.array(m) > 0
+
+
+def cut_face():
+    face = load('face_open.png')
+    h, w = face.shape[:2]
+    a = face[..., 3] > 20
+    s, v = hsv(face)
+    yy, xx = np.mgrid[0:h, 0:w]
+    in_eyes = np.zeros((h, w), bool)
+    for cx, cy in EYES_OPEN:
+        in_eyes |= ellipse_mask((h, w), cx + 2, cy - 4, 92, 64) > 0.5
+    colored_hair = a & (s > 0.42) & (v < 0.82) & ~in_eyes
+    # keep only big hair areas (drops blush, lips and small specks)
+    colored_hair = np.array(Image.fromarray((colored_hair * 255).astype(np.uint8))
+                            .filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(5))) > 127
+    near_hair = dilate(colored_hair, 5)
+    dark_line = a & (v < 0.35) & ~in_eyes
+    hair = a & (colored_hair | (dark_line & near_hair) | (near_hair & (s > 0.3) & ~in_eyes))
+
+    front_hair = face.copy()
+    front_hair[~hair, 3] = 0
+    save(front_hair, 'front_hair.png')
+
+    head = face.copy()
+    head[hair, 3] = 0
+    # fill the forehead under the bangs with skin so moving bangs reveal skin, not holes
+    x0, y0, x1, y1 = FOREHEAD
+    box = (xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1)
+    face_shape = ellipse_mask((h, w), (x0 + x1) / 2, y1 - 20, (x1 - x0) / 2, (y1 - y0) - 10) > 0.5
+    fill = hair & box & face_shape
+    top, bottom = np.array([246, 205, 186]), np.array([253, 226, 210])
+    t = np.clip((yy - y0) / (y1 - y0), 0, 1)[..., None]
+    skin = top * (1 - t) + bottom * t
+    head[fill, :3] = skin[fill]
+    head[fill, 3] = 255
+
+    # irises -> pupil layer; leave white eyeballs behind in the head
+    pupil = np.zeros_like(face)
+    for cx, cy in EYES_OPEN:
+        m = ellipse_mask((h, w), cx, cy, *IRIS) > 0.5
+        lash = v < 0.22
+        iris = m & ~(lash & (yy < cy - IRIS[1] * 0.7))
+        pupil[iris] = face[iris]
+        sclera_top, sclera_bottom = np.array([214, 204, 212]), np.array([253, 250, 250])
+        tt = np.clip((yy - (cy - IRIS[1])) / (IRIS[1] * 1.2), 0, 1)[..., None]
+        col = sclera_top * (1 - tt) + sclera_bottom * tt
+        head[iris, :3] = col[iris]
+    save(head, 'head.png')
+    save(pupil, 'pupil.png')
+
+    # eyelids: closed eyes from face_closed.png moved onto the open-eye positions
+    closed = Image.open(os.path.join(SRC, 'face_closed.png')).convert('RGBA')
+    scale = (EYES_OPEN[1][0] - EYES_OPEN[0][0]) / (EYES_CLOSED[1][0] - EYES_CLOSED[0][0])
+    eyelid = np.zeros_like(face, dtype=float)
+    rx, ry = 108, 76
+    for (ox, oy), (cx, cy) in zip(EYES_OPEN, EYES_CLOSED):
+        bw, bh = int(rx / scale) + 4, int(ry / scale) + 4
+        patch = closed.crop((cx - bw, cy - bh, cx + bw, cy + bh))
+        patch = patch.resize((int(patch.width * scale), int(patch.height * scale)), Image.LANCZOS)
+        p = np.array(patch).astype(float)
+        px, py = ox - patch.width // 2, oy - patch.height // 2
+        m = ellipse_mask((patch.height, patch.width), patch.width / 2, patch.height / 2 - 12, rx - 14, ry - 22, feather=5)
+        p[..., 3] *= m
+        eyelid[py:py + patch.height, px:px + patch.width] = np.maximum(
+            eyelid[py:py + patch.height, px:px + patch.width], p)
+    save(eyelid, 'eyelid.png')
+
+
+def cut_body():
+    body = load('body.png')
+    h, w = body.shape[:2]
+    s, v = hsv(body)
+    rgb = body[..., :3].astype(int)
+    green = (rgb[..., 1] > rgb[..., 0] + 25) & (rgb[..., 1] > rgb[..., 2] - 10)
+    olive = (s > 0.25) & (v < 0.55) & (rgb[..., 0] > rgb[..., 2] + 15)
+    region = poly_mask((h, w), ARM_POLY)
+    arm_m = region & (body[..., 3] > 20) & ~green & ~olive
+    arm_m = dilate(arm_m, 1) & region & (body[..., 3] > 20) & ~green
+    arm = body.copy()
+    arm[~arm_m, 3] = 0
+    save(arm, 'arm.png')
+    # fill the hole in the body row by row from the nearest pixel on the left
+    out = body.copy()
+    for y in range(h):
+        xs = np.where(arm_m[y])[0]
+        if len(xs) == 0:
+            continue
+        left = xs.min() - 1
+        while left >= 0 and arm_m[y, left]:
+            left -= 1
+        src = body[y, max(left, 0)].copy()
+        for x in xs:
+            if src[3] > 0:
+                out[y, x] = src
+            else:
+                out[y, x, 3] = 0
+    save(out, 'body.png')
+
+
+# brim edge between the top surface and the dark inside of the hat (hat.png 1011x693)
+HAT_LINE = [(0, 540), (15, 530), (120, 490), (250, 480), (500, 495), (750, 500), (900, 505), (990, 530), (1011, 540)]
+
+
+def cut_hat():
+    hat = load('hat.png')
+    h, w = hat.shape[:2]
+    a = hat[..., 3] > 20
+    xs = np.arange(w)
+    line = np.interp(xs, [p[0] for p in HAT_LINE], [p[1] for p in HAT_LINE])
+    yy = np.mgrid[0:h, 0:w][0]
+    below = yy > line[None, :] + 4
+    back = a & below                  # inside and lower rim of the hat: behind the head
+    front = hat.copy()
+    front[back, 3] = 0                # crown, band and brim top: in front of the head
+    rear = hat.copy()
+    rear[~back, 3] = 0
+    save(front, 'hat_front.png')
+    save(rear, 'hat_back.png')
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    cut_face()
+    cut_body()
+    cut_hat()
+    for src, dst in (('hair_back.png', 'back_hair.png'), ('lantern.png', 'lantern.png')):
+        Image.open(os.path.join(SRC, src)).save(os.path.join(OUT, dst))
+    print('parts written to', OUT)
+
+
+if __name__ == '__main__':
+    main()
