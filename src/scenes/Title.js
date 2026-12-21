@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../view.js';
 import { GameState, loadMemory } from '../state.js';
-import { DAY_LIMIT } from '../data.js';
-import { button, textStyle } from '../ui.js';
+import { DAY_LIMIT, ENDINGS } from '../data.js';
 import { artScale } from '../sprites.js';
 import { loadLive2D, createRio } from '../live2d.js';
+import { mount, h, btn, keyNav } from '../dom.js';
 
 export class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }
@@ -13,22 +13,13 @@ export class TitleScene extends Phaser.Scene {
   preload() { loadLive2D(this, null); }
 
   create() {
-    const width = VIEW_W;
-    const height = VIEW_H;
     if (this.textures.exists('title_bg')) {
       this.add.image(0, 0, 'title_bg').setOrigin(0, 0).setScale(artScale('title_bg'));
     } else {
-      for (let y = 0; y < height; y += 32) {
-        for (let x = 0; x < width; x += 32) this.add.image(x + 16, y + 16, 'mossground');
+      for (let y = 0; y < VIEW_H; y += 32) {
+        for (let x = 0; x < VIEW_W; x += 32) this.add.image(x + 16, y + 16, 'mossground');
       }
     }
-    // 글자가 그림 위에서도 잘 읽히도록 왼쪽을 살짝 어둡게
-    const shade = this.add.graphics();
-    shade.fillGradientStyle(0x0b0907, 0x0b0907, 0x0b0907, 0x0b0907, 0.7, 0, 0.7, 0);
-    shade.fillRect(0, 0, width * 0.75, height);
-    const cx = 330;
-    this.add.text(cx, 150, '이끼등불의 마녀', textStyle(52, '#f3c75f', { fontStyle: 'bold' })).setOrigin(0.5);
-    this.add.text(cx, 215, `견습 마녀 리오의 ${DAY_LIMIT}일`, textStyle(20, '#f4ead5')).setOrigin(0.5);
     if (!createRio(this, 740, 615, 460)) {
       this.add.image(740, 400, 'witch').setScale(3 * artScale('witch'));
     }
@@ -38,18 +29,27 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start('World');
       this.scene.launch('Hud');
     };
-
-    button(this, cx - 130, 300, '새로 시작', () => {
-      GameState.clearSave();
-      start(GameState.newGame());
-    });
-    button(this, cx - 130, 352, '이어하기', () => start(GameState.load()), { disabled: !GameState.hasSave() });
-
+    const root = mount(this, 'title-root');
     const seen = loadMemory().endings.length;
-    if (seen) {
-      this.add.text(cx, 420, `본 엔딩 ${seen}/5 · 새로 시작하면 모든 스탯 +${Math.min(5, seen)}`, textStyle(15, '#d8ccb4')).setOrigin(0.5);
-    }
-    this.add.text(cx, height - 50,
-      '이동: 방향키/WASD   상호작용: Space 또는 E', textStyle(15, '#a89a82')).setOrigin(0.5);
+    const menu = h('div', { class: 'title-menu' },
+      btn('새로 시작', () => { GameState.clearSave(); start(GameState.newGame()); }, { cls: 'gold', iconName: 'sun' }),
+      btn('이어하기', () => start(GameState.load()), { disabled: !GameState.hasSave(), iconName: 'mark' }),
+      seen ? h('div', { class: 'memory' },
+        `본 엔딩 ${seen}/${Object.keys(ENDINGS).length} · 새로 시작하면 모든 스탯 +${Math.min(5, seen)}`) : null);
+    root.append(
+      h('div', { class: 'title-shade' }),
+      h('div', { class: 'logo' },
+        h('div', { class: 'small' }, '견습 마녀 육성 이야기'),
+        h('h1', {}, '이끼등불의 마녀'),
+        h('p', {}, `견습 마녀 리오의 ${DAY_LIMIT}일`)),
+      menu,
+      h('div', { class: 'title-foot keys', style: { justifyContent: 'center' } },
+        h('span', {}, h('kbd', {}, '방향키'), '이동'),
+        h('span', {}, h('kbd', {}, 'Space'), '살펴보기 · 고르기'),
+        h('span', {}, h('kbd', {}, 'I'), '가방')));
+    const nav = keyNav(this, root);
+    // 이어하기가 있으면 그쪽을 먼저 고른다
+    nav.lastKey = GameState.hasSave() ? '이어하기' : '새로 시작';
+    nav.refresh();
   }
 }

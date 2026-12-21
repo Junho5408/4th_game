@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { RECIPES, ITEMS, ALCHEMY_AP, HEATS } from '../data.js';
 import { GameState } from '../state.js';
-import { button, dim, panel, textStyle } from '../ui.js';
+import {
+  mount, h, icon, panelEl, actRow, itemArt, keyNav, btn, apCost,
+} from '../dom.js';
 
-const PAGE = 6;
+const PAGE = 7;
 const MAX_UNITS = 4;
 
 // 가마솥 연금.
@@ -15,37 +17,57 @@ export class AlchemyScene extends Phaser.Scene {
   get state() { return this.registry.get('state'); }
 
   create() {
-    this.objs = [];
     this.mode = 'recipes';
     this.page = 0;
     this.pick = null;
     this.pot = {};
     this.message = '';
+    this.bad = false;
+    this.root = mount(this, 'alchemy-root');
+    this.nav = keyNav(this, this.root, { back: () => this.back() });
     this.render();
   }
 
-  keep(o) { this.objs.push(o); return o; }
-
   render() {
-    this.objs.forEach((o) => o.destroy());
-    this.objs = [];
     const s = this.state;
     if (!s.heatKnown) s.heatKnown = {};
-    this.keep(dim(this));
-    this.keep(panel(this, 60, 40, 840, 560));
-    this.keep(this.add.text(90, 60, `연금 가마솥 (한 번에 행동력 ${ALCHEMY_AP})   지능 ${s.stats.int}   행동력 ${s.ap}`, textStyle(22, '#f3c75f')));
-    this.keep(button(this, 90, 100, `레시피 (${s.knownRecipes.length}/${RECIPES.length})`, () => { this.mode = 'recipes'; this.render(); },
-      { width: 220, size: 17, height: 34 }));
-    this.keep(button(this, 320, 100, '실험하기', () => { this.mode = 'experiment'; this.render(); }, { width: 160, size: 17, height: 34 }));
-    if (this.mode === 'recipes') this.renderRecipes();
-    else this.renderExperiment();
-    if (this.message) this.keep(this.add.text(90, 512, this.message, textStyle(17, '#9fe3a0', { wordWrap: { width: 780 } })));
-    this.keep(button(this, 700, 548, '돌아가기', () => this.back(), { width: 170, size: 17, height: 34 }));
+    const seg = (k, label, iconName) => h('button', {
+      class: `seg nav ${this.mode === k ? 'on' : ''}`, type: 'button', 'data-key': `mode-${k}`,
+      onclick: () => { this.mode = k; this.message = ''; this.render(); },
+    }, icon(iconName), label);
+    const body = this.mode === 'recipes' ? this.renderRecipes() : this.renderExperiment();
+    const p = panelEl({ x: 60, y: 44, w: 840, hgt: 560, title: '연금 가마솥', iconName: 'pot' },
+      h('div', { class: 'btn-row', style: { marginTop: '-4px', marginBottom: '14px' } },
+        h('div', { class: 'segs' },
+          seg('recipes', `레시피 ${s.knownRecipes.length}/${RECIPES.length}`, 'scroll'),
+          seg('experiment', '실험하기', 'spark')),
+        h('div', { class: 'spacer' }),
+        h('span', { class: 'chipc' }, `지능 ${s.stats.int}`),
+        h('span', { class: 'chipc' }, icon('i-flame', 'tiny'), `행동력 ${s.ap}`),
+        h('span', { class: 'chipc' }, `한 번에 행동력 ${ALCHEMY_AP}`)),
+      body,
+      h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '18px' } },
+        h('div', { class: `msg ${this.bad ? 'bad' : ''}`, style: { flex: 1 } }, this.message || ''),
+        h('div', { class: 'spacer' }),
+        btn('돌아가기', () => this.back(), { iconName: 'back', key: 'back' })));
+    this.root.replaceChildren(h('div', { class: 'veil' }), p);
+    this.nav.refresh();
   }
 
-  needText(need) {
+  // 재료 칩: 가진 수 / 필요한 수
+  needChips(need) {
     const s = this.state;
-    return Object.entries(need).map(([id, n]) => `${ITEMS[s.itemOf(id)].name} ${s.count(s.itemOf(id))}/${n}`).join(', ');
+    return Object.entries(need).map(([id, n]) => {
+      const real = s.itemOf(id);
+      const have = s.count(real);
+      return h('span', { class: `chipc ${have >= n ? 'ok' : 'lack'}` }, itemArt(real), `${ITEMS[real].name} ${have}/${n}`);
+    });
+  }
+
+  heatButtons(onPick, ok, knownHeat) {
+    return h('div', { class: 'btn-row' }, HEATS.map((name, i) => btn(name, () => onPick(i), {
+      cls: knownHeat === i ? 'gold' : '', disabled: !ok, key: `heat-${i}`, iconName: 'i-flame',
+    })));
   }
 
   renderRecipes() {
@@ -53,62 +75,74 @@ export class AlchemyScene extends Phaser.Scene {
     const known = RECIPES.filter((r) => s.knows(r.out));
     const pages = Math.max(1, Math.ceil(known.length / PAGE));
     this.page = Math.min(this.page, pages - 1);
-    let y = 148;
-    known.slice(this.page * PAGE, this.page * PAGE + PAGE).forEach((r) => {
+    if (!this.pick && known.length) this.pick = known.find((r) => s.canCraft(r)) || known[0];
+    const list = known.slice(this.page * PAGE, this.page * PAGE + PAGE).map((r) => {
       const out = ITEMS[r.out];
       const ok = s.canCraft(r);
-      const sel = this.pick === r;
-      this.keep(button(this, 90, y, `${sel ? '▶ ' : ''}${out.name}`, () => { this.pick = r; this.message = ''; this.render(); },
-        { width: 200, size: 17, height: 34, disabled: !ok }));
-      const heat = s.heatKnown[r.out] != null ? `  (맞는 불: ${HEATS[r.heat]})` : '';
-      this.keep(this.add.text(302, y - 2, `${out.desc}${heat}\n재료: ${this.needText(r.need)}`,
-        textStyle(14, ok ? '#f4ead5' : '#9a8f80', { lineSpacing: 2 })));
-      y += 56;
-    });
-    if (pages > 1) {
-      this.keep(button(this, 600, 100, '◀', () => { this.page = (this.page + pages - 1) % pages; this.render(); }, { width: 50, size: 17, height: 34 }));
-      this.keep(this.add.text(670, 108, `${this.page + 1}/${pages}`, textStyle(17)));
-      this.keep(button(this, 720, 100, '▶', () => { this.page = (this.page + 1) % pages; this.render(); }, { width: 50, size: 17, height: 34 }));
-    }
-    if (this.pick) {
-      const ok = s.canCraft(this.pick) && s.ap >= ALCHEMY_AP;
-      this.keep(this.add.text(90, 556, `${ITEMS[this.pick.out].name}:`, textStyle(17, '#f3c75f')));
-      HEATS.forEach((h, i) => {
-        this.keep(button(this, 250 + i * 145, 548, h, () => this.brew(this.pick, i), { width: 135, size: 17, height: 34, disabled: !ok }));
+      return actRow({
+        art: itemArt(r.out), title: out.name, desc: out.desc || '', key: `r-${r.out}`,
+        cls: `compact ${this.pick === r ? 'picked' : ''} ${ok ? '' : 'faded'}`,
+        cost: ok ? h('span', { class: 'chipc ok' }, '만들 수 있음') : h('span', { class: 'dimtext', style: { fontSize: '12px' } }, '재료 부족'),
+        onClick: () => { this.pick = r; this.message = ''; this.render(); },
       });
+    });
+    const pager = pages > 1 ? h('div', { class: 'pager', style: { marginTop: '8px' } },
+      btn('', () => { this.page = (this.page + pages - 1) % pages; this.render(); }, { cls: 'small icon-only ghost', iconName: 'prev', key: 'prev' }),
+      `${this.page + 1} / ${pages}`,
+      btn('', () => { this.page = (this.page + 1) % pages; this.render(); }, { cls: 'small icon-only ghost', iconName: 'next', key: 'next' })) : null;
+
+    let detail = h('div', { class: 'muted' }, '레시피를 골라 주세요.');
+    if (this.pick) {
+      const r = this.pick;
+      const out = ITEMS[r.out];
+      const ok = s.canCraft(r) && s.ap >= ALCHEMY_AP;
+      const heatKnown = s.heatKnown[r.out] != null ? r.heat : null;
+      detail = [
+        h('div', { class: 'brew-head' }, itemArt(r.out, 'big'), h('div', {}, h('div', { class: 'name' }, out.name), h('div', { class: 'muted' }, out.desc || ''))),
+        h('div', { class: 'rule' }),
+        h('div', { class: 'head' }, '재료'),
+        h('div', { class: 'chips' }, this.needChips(r.need)),
+        h('div', { class: 'head', style: { marginTop: '16px' } }, '불 세기'),
+        h('div', { class: 'muted', style: { fontSize: '13px', marginBottom: '8px' } },
+          heatKnown != null ? `맞는 불은 ${HEATS[r.heat]}이에요. 품질이 좋아져요.` : '맞는 불을 찾으면 품질이 좋아져요.'),
+        this.heatButtons((i) => this.brew(r, i), ok, heatKnown),
+      ];
     }
+    return h('div', { class: 'alch' },
+      h('div', { class: 'alch-left' }, h('div', { class: 'list' }, list), pager),
+      h('div', { class: 'alch-right' }, detail));
   }
 
   renderExperiment() {
     const s = this.state;
     const units = Object.values(this.pot).reduce((a, b) => a + b, 0);
-    this.keep(this.add.text(90, 146, `재료를 눌러 가마솥에 넣으세요 (최대 ${MAX_UNITS}개)`, textStyle(16, '#d8ccb4')));
     const mats = Object.keys(s.inv).filter((id) => ITEMS[id].kind === 'mat' || id === 'potion' || id === 'cookie');
-    let i = 0;
-    mats.forEach((id) => {
+    const tiles = mats.map((id) => {
       const left = s.count(id) - (this.pot[id] || 0);
-      const x = 90 + (i % 4) * 195;
-      const y = 176 + Math.floor(i / 4) * 40;
-      this.keep(button(this, x, y, `${ITEMS[id].name} ${left}`, () => {
-        this.pot[id] = (this.pot[id] || 0) + 1;
-        this.render();
-      }, { width: 185, size: 17, height: 34, disabled: left <= 0 || units >= MAX_UNITS }));
-      i += 1;
+      const off = left <= 0 || units >= MAX_UNITS;
+      return h('button', {
+        class: `mat nav ${off ? 'disabled' : ''}`, type: 'button', 'data-key': `m-${id}`,
+        onclick: off ? null : () => { this.pot[id] = (this.pot[id] || 0) + 1; this.message = ''; this.render(); },
+      }, itemArt(id), h('span', { class: 'mname' }, ITEMS[id].name), h('span', { class: 'count' }, `${left}`));
     });
-    const rows = Math.ceil(mats.length / 4);
-    const potY = 186 + rows * 40;
-    const inPot = Object.entries(this.pot).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(' + ') || '비어 있음';
-    this.keep(this.add.text(90, potY, `가마솥: ${inPot}`, textStyle(17, '#ffe9a8')));
-    this.keep(button(this, 620, potY - 6, '비우기', () => { this.pot = {}; this.render(); }, { width: 120, size: 17, height: 32 }));
-    // 모르는 레시피 귀띔 몇 개
-    const hints = RECIPES.filter((r) => !s.knows(r.out) && r.hint).slice(0, 4).map((r) => `· ${r.hint}`);
-    if (hints.length) {
-      this.keep(this.add.text(90, potY + 36, `할머니 마녀의 쪽지:\n${hints.join('\n')}`, textStyle(14, '#a89a82', { lineSpacing: 3 })));
-    }
+    const inPot = Object.entries(this.pot);
+    const slots = [];
+    inPot.forEach(([id, n]) => { for (let i = 0; i < n; i += 1) slots.push(h('div', { class: 'slot full', title: ITEMS[id].name }, itemArt(id))); });
+    while (slots.length < MAX_UNITS) slots.push(h('div', { class: 'slot' }));
+    const hints = RECIPES.filter((r) => !s.knows(r.out) && r.hint).slice(0, 4);
     const ok = units >= 2 && s.ap >= ALCHEMY_AP;
-    HEATS.forEach((h, k) => {
-      this.keep(button(this, 90 + k * 145, 548, h, () => this.experiment(k), { width: 135, size: 17, height: 34, disabled: !ok }));
-    });
+    return h('div', { class: 'alch' },
+      h('div', { class: 'alch-left' },
+        h('div', { class: 'muted', style: { fontSize: '13.5px', marginBottom: '8px' } }, `재료를 눌러 가마솥에 넣으세요 (최대 ${MAX_UNITS}개)`),
+        mats.length ? h('div', { class: 'mats' }, tiles) : h('div', { class: 'muted' }, '넣을 재료가 없어요.')),
+      h('div', { class: 'alch-right' },
+        h('div', { class: 'cauldron' }, slots),
+        h('div', { class: 'btn-row', style: { justifyContent: 'center', margin: '8px 0 4px' } },
+          btn('비우기', () => { this.pot = {}; this.render(); }, { cls: 'small ghost', disabled: !units, key: 'empty' })),
+        h('div', { class: 'head', style: { marginTop: '6px' } }, '불 세기'),
+        this.heatButtons((i) => this.experiment(i), ok, null),
+        hints.length ? h('div', { class: 'hints' }, h('div', { class: 'head' }, '할머니 마녀의 쪽지'),
+          hints.map((r) => h('div', {}, `· ${r.hint}`))) : null));
   }
 
   brew(recipe, heat) {
@@ -117,8 +151,8 @@ export class AlchemyScene extends Phaser.Scene {
     const res = s.craft(recipe, heat);
     if (res.heatOk) s.heatKnown[recipe.out] = true;
     this.message = `${res.item.name} 완성! 품질 ${res.grade} (${res.effect})${res.heatOk ? '  불 세기가 딱 맞았다!' : ''}`;
+    this.bad = false;
     this.game.events.emit('state-changed');
-    if (!s.canCraft(recipe)) this.pick = null;
     this.render();
   }
 
@@ -132,9 +166,11 @@ export class AlchemyScene extends Phaser.Scene {
       const res = s.craft(recipe, heat);
       if (res.heatOk) s.heatKnown[recipe.out] = true;
       this.message = `${res.learned ? '새 레시피 발견! ' : ''}${res.item.name} 완성! 품질 ${res.grade} (${res.effect})`;
+      this.bad = false;
     } else {
       const burnt = s.failExperiment(need);
       this.message = `펑! 아무것도 되지 않았다. ${ITEMS[burnt].name} 하나가 타 버렸다.`;
+      this.bad = true;
     }
     this.game.events.emit('state-changed');
     this.render();

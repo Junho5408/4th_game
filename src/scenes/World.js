@@ -78,9 +78,11 @@ export class WorldScene extends Phaser.Scene {
     });
 
     this.game.events.emit('state-changed');
-    this.game.events.emit('toast', zone === 'yard'
-      ? `${this.state.day}일째 (${this.state.season.name}). 오두막 앞뜰`
-      : ZONES[zone].name);
+    // 상단 표시(Hud)가 같은 순간에 만들어지므로 한 박자 뒤에 알린다
+    this.time.delayedCall(80, () => this.game.events.emit('zone', {
+      name: ZONES[zone].name,
+      sub: `${this.state.day}일째 · ${this.state.season.name}`,
+    }));
   }
 
   // 구역 그림 키: 전용 그림이 없으면 대신 쓸 그림과 색
@@ -667,7 +669,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     const near = this.nearest();
-    this.game.events.emit('prompt', near ? `[Space] ${near.label}` : '');
+    this.game.events.emit('prompt', near ? near.label : '');
   }
 
   nearest() {
@@ -698,7 +700,7 @@ export class WorldScene extends Phaser.Scene {
     if (!once && !this.needAp(GATHER_AP)) return;
     const got = this.state.gather(zone, index);
     const text = got.map(([id, n]) => `${ITEMS[id].name} ${n}개`).join(', ');
-    this.game.events.emit('toast', `${text}를 얻었다.${got.length > 1 ? ' (희귀 재료!)' : ''}`);
+    this.game.events.emit('toast', { text: `${text}를 얻었다.${got.length > 1 ? ' (희귀 재료!)' : ''}`, item: got[0] && got[0][0] });
     if (once) {
       const node = this.nodes.find((n) => n.index === index);
       if (node) { node.img.destroy(); node.disabled = true; node.gone = true; }

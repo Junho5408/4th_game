@@ -3,10 +3,17 @@ import { enemyTexture, artScale, isHD } from '../sprites.js';
 import {
   MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT, ELEMENTS, BEATS, SPIRITS, ZONES,
 } from '../data.js';
-import { button, panel, textStyle } from '../ui.js';
+import {
+  mount, h, icon, itemArt, keyNav, popText,
+} from '../dom.js';
 import { loadLive2D, createRio, createMonster } from '../live2d.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
+const ELEM_ICON = { flame: 'e-flame', moss: 'e-moss', mist: 'e-mist' };
+const SPELL_ICON = { flame: 'i-flame', moss: 'leaf', mist: 'e-mist' };
+const PAGE = 4;
+// 상성 표시: 이 속성에 약한 쪽 (BEATS[공격] === 방어)
+const weakTo = (el) => Object.keys(BEATS).find((a) => BEATS[a] === el);
 // 새 구역 그림이 없을 때 전투 배경에 대신 쓸 그림과 색 (World 의 LOOK_FALLBACK 과 같은 뜻)
 const BG_FALLBACK = {
   swampground: ['mossground', 0x9fb4c4], swamptree: ['darktree', 0x8fa0b8],
@@ -53,7 +60,6 @@ export class BattleScene extends Phaser.Scene {
     this.spiritId = s.partnerOut;
     this.spiritCharge = 0;
     this.over = false;
-    this.menuObjs = [];
 
     this.drawBackground(s.zone);
     this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
@@ -72,15 +78,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (this.spiritId) this.buildSpirit();
 
-    const el = def.element ? `  [${ELEMENTS[def.element]}]` : '';
-    this.add.text(700, 64, `${def.name}${el}`, textStyle(24, '#f3c75f')).setOrigin(0.5);
-    this.enemyHpText = this.add.text(700, 94, '', textStyle(17)).setOrigin(0.5);
-    this.playerText = this.add.text(230, 440, '', textStyle(17)).setOrigin(0.5);
-    this.orderText = this.add.text(24, 20, '', textStyle(17, '#d8ccb4'));
-    this.spiritText = this.add.text(24, 46, '', textStyle(15, '#bfe4ff'));
-
-    panel(this, 16, 460, 520, 164);
-    this.logText = this.add.text(32, 474, '', textStyle(16, '#f4ead5', { lineSpacing: 6, wordWrap: { width: 490 } }));
+    this.buildUi(def);
     this.lines = [];
     this.log(`${def.name}이(가) 나타났다!`);
     if (this.spiritId) this.log(`${SPIRITS[this.spiritId].name}이(가) 리오 곁에서 빛난다.`);
@@ -121,13 +119,9 @@ export class BattleScene extends Phaser.Scene {
 
   log(t) {
     this.lines.push(t);
-    this.lines = this.lines.slice(-5);
-    this.logText.setText(this.lines.join('\n'));
-    // 줄바꿈으로 칸을 넘치면 오래된 줄부터 지운다
-    while (this.logText.height > 146 && this.lines.length > 1) {
-      this.lines.shift();
-      this.logText.setText(this.lines.join('\n'));
-    }
+    this.lines = this.lines.slice(-3);
+    const n = this.lines.length;
+    this.logEl.replaceChildren(...this.lines.map((line, i) => h('p', { class: i === n - 1 ? '' : (i === n - 2 ? 'old' : 'older') }, line)));
   }
 
   // 게이지를 앞으로 돌려 다음에 행동할 쪽을 정한다. g 는 복사본이라 미리보기에도 쓴다.
@@ -158,17 +152,32 @@ export class BattleScene extends Phaser.Scene {
     const s = this.state;
     const e = this.enemy;
     const st = [];
-    if (e.slow > 0) st.push('묶임');
-    if (e.blind > 0) st.push('안개');
-    if (e.poison > 0) st.push('중독');
-    if (e.charged) st.push('힘을 모음!');
-    this.enemyHpText.setText(`HP ${Math.max(0, e.hp)}/${e.maxHp}${st.length ? `  (${st.join(', ')})` : ''}`);
-    this.playerText.setText(`리오  HP ${s.hp}/${s.maxHp}  MP ${s.mp}/${s.maxMp}${this.player.guard > 0 ? '  (부적)' : ''}`);
-    const names = this.previewOrder().map((w) => (w === 'p' ? '리오' : e.name.replace('수문장 ', '')));
-    this.orderText.setText(`행동 순서: ${names.join(' → ')}`);
-    if (this.spiritId) {
-      this.spiritText.setText(`${SPIRITS[this.spiritId].name} 필살기 게이지 ${Math.min(100, Math.round(this.spiritCharge))}%`);
-    }
+    if (e.slow > 0) st.push(['묶임', '']);
+    if (e.blind > 0) st.push(['안개', '']);
+    if (e.poison > 0) st.push(['중독', '']);
+    if (e.charged) st.push(['힘을 모음! 방어하세요', 'warn']);
+    const pct = (v, max) => `${(100 * Math.max(0, v)) / Math.max(1, max)}%`;
+    this.ui.efill.style.width = pct(e.hp, e.maxHp);
+    this.ui.echip.style.width = pct(e.hp, e.maxHp);
+    this.ui.ehp.textContent = `HP ${Math.max(0, e.hp)} / ${e.maxHp}`;
+    this.ui.estatus.replaceChildren(...st.map(([t, c]) => h('span', { class: c }, t)));
+    this.ui.pfill.style.width = pct(s.hp, s.maxHp);
+    this.ui.pchip.style.width = pct(s.hp, s.maxHp);
+    this.ui.mfill.style.width = pct(s.mp, s.maxMp);
+    this.ui.php.textContent = `HP ${s.hp}/${s.maxHp}`;
+    this.ui.pmp.textContent = `MP ${s.mp}/${s.maxMp}`;
+    this.ui.pstatus.replaceChildren(...(this.player.guard > 0 ? [h('span', {}, `방어 부적 ${this.player.guard}`)] : []),
+      ...(this.player.defending ? [h('span', {}, '방어 중')] : []));
+    if (this.ui.sfill) this.ui.sfill.style.width = `${Math.min(100, Math.round(this.spiritCharge))}%`;
+    // 차례 표시: 지금 차례(맨 앞)는 크게
+    const toks = [];
+    this.previewOrder().forEach((w, i) => {
+      if (i) toks.push(h('i', { class: 'sep' }));
+      const foe = w !== 'p';
+      toks.push(h('div', { class: `tok ${foe ? 'foe' : ''} ${i === 0 ? 'now' : ''}`, title: foe ? e.name : '리오' },
+        h('img', { src: foe ? `assets/ui/token_${this.monsterType}.webp` : 'assets/ui/rio_portrait.webp', alt: '' })));
+    });
+    this.ui.order.replaceChildren(h('span', { class: 'lbl' }, '다음 차례'), ...toks);
     this.game.events.emit('state-changed');
   }
 
@@ -188,43 +197,122 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  clearMenu() {
-    this.menuObjs.forEach((o) => o.destroy());
-    this.menuObjs = [];
+  // 명령 칸을 비운다 (적의 차례 등)
+  clearMenu(label) {
+    this.cmdTab.replaceChildren(icon(label ? 'i-flame' : 'lantern'), label || `${this.enemy.name}의 차례`);
+    this.cmdBody.replaceChildren(h('div', { class: 'wait' }, h('span', { class: 'dots' }, '· · ·')));
+    this.menu = null;
   }
 
-  showMenu(sub = null) {
-    this.clearMenu();
+  // 명령 타일 하나
+  cmd({ iconName, art, title, desc, onClick, disabled, hot, cls = '' }) {
+    return h('div', {
+      class: `cmd nav ${disabled ? 'disabled' : ''} ${cls}`, 'data-key': title, 'data-hot': hot,
+      onclick: disabled ? null : () => { if (!this.over || this.menu === 'end') onClick(); },
+    },
+    h('div', { class: 'icon' }, art || icon(iconName)),
+    h('div', { class: 'txt' }, h('b', {}, title), desc ? h('span', {}, desc) : null),
+    hot ? h('kbd', {}, hot) : null);
+  }
+
+  showMenu(sub = null, page = 0) {
     const s = this.state;
-    const x = 560;
-    let y = 458;
-    const btn = (label, fn, disabled = false) => {
-      this.menuObjs.push(button(this, x, y, label, fn, { width: 384, disabled, size: 17, height: 32 }));
-      y += 35;
+    this.menu = sub || 'main';
+    this.cmdTab.replaceChildren(icon('lantern'), sub === 'spell' ? '마법' : sub === 'item' ? '아이템' : '리오의 차례');
+    const tiles = [];
+    let foot = [];
+    const link = (label, fn, opts = {}) => h('span', {
+      class: `linkbtn nav ${opts.disabled ? 'disabled' : ''}`, 'data-key': label, onclick: opts.disabled ? null : fn,
+    }, opts.iconName ? icon(opts.iconName) : null, opts.kbd ? h('kbd', {}, opts.kbd) : null, label);
+    const pager = (list, key) => {
+      const pages = Math.ceil(list.length / PAGE);
+      if (pages <= 1) return null;
+      return link(`다음 장 ${page + 1}/${pages}`, () => this.showMenu(key, (page + 1) % pages), { iconName: 'next' });
     };
-    if (sub === 'spell' || sub === 'spell2') {
+    if (sub === 'spell') {
       const list = SPELLS.filter((sp) => s.spells.includes(sp.id));
-      const page = sub === 'spell2' ? list.slice(3) : list.slice(0, 3);
-      page.forEach((sp) => {
-        const tag = sp.element ? `${ELEMENTS[sp.element]} ` : '';
-        btn(`${sp.name} (MP ${sp.mp}) ${tag}${this.hintFor(sp)}`, () => this.castSpell(sp), s.mp < sp.mp);
+      list.slice(page * PAGE, page * PAGE + PAGE).forEach((sp, i) => {
+        const m = elementMult(sp.element, this.enemy.element);
+        const tag = m > 1 ? ' · 약점!' : m < 1 ? ' · 약함' : '';
+        tiles.push(this.cmd({
+          iconName: sp.heal ? 'heart-line' : (SPELL_ICON[sp.element] || 'spark'), title: sp.name, hot: `${i + 1}`,
+          desc: `MP ${sp.mp}${sp.element ? ` · ${ELEMENTS[sp.element]}` : ''}${tag}`,
+          cls: m > 1 ? 'good' : '', disabled: s.mp < sp.mp, onClick: () => this.castSpell(sp),
+        }));
       });
-      if (list.length > 3) btn(sub === 'spell2' ? '앞 장' : '다음 장', () => this.showMenu(sub === 'spell2' ? 'spell' : 'spell2'));
-      btn('뒤로', () => this.showMenu());
-    } else if (sub === 'item' || sub === 'item2') {
+      foot = [link('뒤로', () => this.showMenu(), { kbd: 'Esc' }), pager(list, 'spell')];
+    } else if (sub === 'item') {
       const list = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'use' && s.count(id) > 0);
-      const page = sub === 'item2' ? list.slice(3) : list.slice(0, 3);
-      if (!list.length) btn('쓸 수 있는 아이템이 없어요', () => {}, true);
-      page.forEach((id) => btn(`${ITEMS[id].name} x${s.count(id)} - ${ITEMS[id].desc}`, () => this.useItem(id)));
-      if (list.length > 3) btn(sub === 'item2' ? '앞 장' : '다음 장', () => this.showMenu(sub === 'item2' ? 'item' : 'item2'));
-      btn('뒤로', () => this.showMenu());
+      if (!list.length) tiles.push(h('div', { class: 'muted', style: { gridColumn: 'span 2', padding: '18px 4px' } }, '쓸 수 있는 아이템이 없어요.'));
+      list.slice(page * PAGE, page * PAGE + PAGE).forEach((id, i) => tiles.push(this.cmd({
+        art: itemArt(id), title: `${ITEMS[id].name} ×${s.count(id)}`, desc: ITEMS[id].desc, hot: `${i + 1}`, onClick: () => this.useItem(id),
+      })));
+      foot = [link('뒤로', () => this.showMenu(), { kbd: 'Esc' }), pager(list, 'item')];
     } else {
-      btn('등불로 치기', () => this.attack());
-      btn('마법', () => this.showMenu('spell'));
-      btn('아이템', () => this.showMenu('item'));
-      btn('방어 (받는 피해 절반, 다음 차례가 빨라짐)', () => this.defend());
-      btn('도망치기', () => this.flee(), !!this.enemy.boss);
+      const known = SPELLS.filter((sp) => s.spells.includes(sp.id)).length;
+      const items = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'use' && s.count(id) > 0).reduce((a, id) => a + s.count(id), 0);
+      tiles.push(this.cmd({ iconName: 'lantern', title: '등불 치기', desc: '기본 공격', hot: '1', onClick: () => this.attack() }));
+      tiles.push(this.cmd({ iconName: 'spark', title: '마법', desc: `${known}개 · MP ${s.mp}`, hot: '2', onClick: () => this.showMenu('spell') }));
+      tiles.push(this.cmd({ iconName: 'flask', title: '아이템', desc: items ? `${items}개 있음` : '없음', hot: '3', onClick: () => this.showMenu('item') }));
+      tiles.push(this.cmd({ iconName: 'shield', title: '방어', desc: '피해 절반', hot: '4', onClick: () => this.defend() }));
+      foot = [h('span', {}, this.spiritId ? `${SPIRITS[this.spiritId].name}이(가) 함께 싸워요` : ''),
+        link(this.enemy.boss ? '수문장에게서는 못 도망쳐요' : '도망치기', () => this.flee(), { disabled: !!this.enemy.boss, iconName: 'run' })];
     }
+    this.cmdBody.replaceChildren(h('div', { class: 'cmds' }, tiles), h('div', { class: 'cmds-foot' }, foot));
+    this.nav.refresh(false);
+  }
+
+  // 전투 UI (HTML 층): 차례 줄, 적/리오 이름표, 전투 기록, 명령 판
+  buildUi(def) {
+    const root = mount(this, 'battle-root', { hideWhenPaused: false });
+    this.root = root;
+    const ui = {};
+    ui.order = h('div', { class: 'order' });
+    ui.efill = h('div', { class: 'fill' });
+    ui.echip = h('div', { class: 'chip' });
+    ui.ehp = h('span');
+    ui.estatus = h('div', { class: 'status' });
+    const weak = def.element ? weakTo(def.element) : null;
+    const enemyPlate = h('div', { class: 'plate', style: { left: '690px', top: '12px', width: '256px' } },
+      h('div', { class: 'nm' }, def.name,
+        def.element ? h('span', { class: `elem ${def.element}` }, icon(ELEM_ICON[def.element]), ELEMENTS[def.element]) : null,
+        def.boss ? h('span', { class: 'elem boss' }, '수문장') : null),
+      h('div', { class: 'track hp' }, ui.echip, ui.efill),
+      h('div', { class: 'nums' }, ui.ehp, weak ? h('span', { class: 'weak' }, `${ELEMENTS[weak]}에 약함`) : null),
+      ui.estatus);
+    ui.pfill = h('div', { class: 'fill' });
+    ui.pchip = h('div', { class: 'chip' });
+    ui.mfill = h('div', { class: 'fill' });
+    ui.php = h('span');
+    ui.pmp = h('span');
+    ui.pstatus = h('div', { class: 'status' });
+    let spiritRow = null;
+    if (this.spiritId) {
+      ui.sfill = h('div', { class: 'fill' });
+      spiritRow = h('div', { class: 'spirit-gauge' }, `${SPIRITS[this.spiritId].name} 필살기`, h('div', { class: 'track' }, ui.sfill));
+    }
+    const playerPlate = h('div', { class: 'plate', style: { left: '24px', top: '462px', width: '304px' } },
+      h('div', { class: 'me' },
+        h('div', { class: 'portrait' }, h('img', { src: 'assets/ui/rio_portrait.webp', alt: '' })),
+        h('div', {},
+          h('div', { class: 'nm' }, '리오', h('span', { class: 'elem flame' }, icon('e-flame'), `등불 ${this.state.lampAtk}`)),
+          h('div', { class: 'track hp', style: { height: '11px', marginTop: '6px' } }, ui.pchip, ui.pfill),
+          h('div', { class: 'track mp' }, ui.mfill),
+          h('div', { class: 'nums' }, ui.php, ui.pmp))),
+      spiritRow, ui.pstatus);
+    this.logEl = h('div', { class: 'log', style: { left: '338px', bottom: '22px', width: '210px', height: '130px' } });
+    this.cmdTab = h('div', { class: 'tab' });
+    this.cmdBody = h('div');
+    const cmdPanel = h('div', { class: 'panel cmd-panel', style: { left: '556px', top: '426px', width: '388px', height: '200px', padding: '24px 14px 0' } },
+      this.cmdTab, this.cmdBody);
+    // 화면 위아래를 살짝 어둡게 해서 글자가 잘 보이게
+    root.append(h('div', { class: 'battle-shade passthru' }), ui.order, enemyPlate, playerPlate, this.logEl, cmdPanel);
+    this.ui = ui;
+    this.nav = keyNav(this, root, {
+      columns: 2,
+      back: () => { if (this.menu === 'spell' || this.menu === 'item') this.showMenu(); },
+    });
+    this.clearMenu('전투 시작');
   }
 
   // 상성 귀띔: 잘 듣는 마법에 표시
@@ -233,18 +321,20 @@ export class BattleScene extends Phaser.Scene {
     return m > 1 ? '◎' : m < 1 ? '△' : '';
   }
 
-  hitEnemy(dmg, delay = 0) {
+  hitEnemy(dmg, delay = 0, note = '') {
     this.enemy.hp -= dmg;
     this.time.delayedCall(delay, () => {
       if (this.foe) this.foe.play('hurt');
       else this.tweens.add({ targets: this.enemySprite, alpha: 0.3, yoyo: true, duration: 90, repeat: 1 });
-      this.popNumber(dmg, 700, 220, '#ffffff');
+      this.popNumber(dmg, 700, 230, note ? 'big' : '', note);
+      this.refresh();
     });
   }
 
-  popNumber(n, x, y, color) {
-    const t = this.add.text(x + Phaser.Math.Between(-30, 30), y, `${n}`, textStyle(28, color, { fontStyle: 'bold' })).setOrigin(0.5);
-    this.tweens.add({ targets: t, y: y - 50, alpha: 0, duration: 900, onComplete: () => t.destroy() });
+  // 피해/회복 숫자. cls: '' 적이 받은 피해, 'hurt' 리오가 받은 피해, 'heal' 회복, 'miss'
+  popNumber(n, x, y, cls = '', note = '') {
+    const el = popText(this.root, `${n}`, x + Phaser.Math.Between(-24, 24), y, cls);
+    if (note) el.appendChild(h('small', {}, note));
   }
 
   rioPlays(name) { if (this.rio) this.rio.play(name); }
@@ -280,7 +370,7 @@ export class BattleScene extends Phaser.Scene {
         const before = s.hp;
         s.hp = Math.min(s.maxHp, s.hp + Math.round(s.maxHp * sk.power));
         this.log(`${sp.name}의 ${sk.name}! HP +${s.hp - before}`);
-        this.popNumber(`+${s.hp - before}`, 230, 220, '#9fe3a0');
+        this.popNumber(`+${s.hp - before}`, 230, 220, 'heal');
         return;
       }
       const dmg = Math.max(1, Math.round(power * sk.power * elementMult(sk.element, this.enemy.element) * rand(0.9, 1.1)));
@@ -313,14 +403,14 @@ export class BattleScene extends Phaser.Scene {
       const before = s.hp;
       s.hp = Math.min(s.maxHp, s.hp + Math.round(s.maxHp * sp.heal));
       this.log(`${sp.name}! HP +${s.hp - before}.`);
-      this.popNumber(`+${s.hp - before}`, 230, 220, '#9fe3a0');
+      this.popNumber(`+${s.hp - before}`, 230, 220, 'heal');
       this.endPlayerTurn();
       return;
     }
     const mult = elementMult(sp.element, this.enemy.element);
     const raw = s.stats.int * sp.power * (1 + s.spellBonus) * mult * rand(0.9, 1.1);
     const dmg = Math.max(1, Math.round(raw) - Math.floor(this.enemy.def / 2));
-    this.hitEnemy(dmg, 300);
+    this.hitEnemy(dmg, 300, mult > 1 ? '약점!' : mult < 1 ? '저항' : '');
     let msg = `${sp.name}! ${dmg} 피해.`;
     if (mult > 1) msg += ' 효과가 굉장하다!';
     if (mult < 1) msg += ' 별로 듣지 않는다...';
@@ -384,7 +474,7 @@ export class BattleScene extends Phaser.Scene {
     if (Math.random() < chance) {
       this.log('무사히 도망쳤다.');
       this.over = true;
-      this.clearMenu();
+      this.clearMenu('도망치는 중');
       this.time.delayedCall(600, () => this.leave());
     } else {
       this.log('도망치지 못했다!');
@@ -421,6 +511,7 @@ export class BattleScene extends Phaser.Scene {
     e.charged = false;
     if (Math.random() < dodge) {
       this.log(`${e.name}의 공격을 피했다!`);
+      this.time.delayedCall(170, () => this.popNumber('피함', 230, 220, 'miss'));
     } else {
       let dmg = Math.max(1, Math.round(e.atk * rand(0.85, 1.15)) - Math.floor(s.stats.vit / 5));
       if (strong) dmg *= 2;
@@ -430,7 +521,7 @@ export class BattleScene extends Phaser.Scene {
       this.time.delayedCall(170, () => {
         this.rioPlays('hurt');
         this.cameras.main.shake(strong ? 260 : 120, strong ? 0.012 : 0.006);
-        this.popNumber(dmg, 230, 220, '#ff9a7a');
+        this.popNumber(dmg, 230, 220, strong ? 'hurt big' : 'hurt');
       });
       this.log(`${e.name}의 ${strong ? '강한 ' : ''}공격! ${dmg} 피해.`);
     }
@@ -474,30 +565,46 @@ export class BattleScene extends Phaser.Scene {
       this.time.delayedCall(900, () => this.foxChoice());
       return;
     }
-    this.menuObjs.push(button(this, 560, 560, '계속', () => this.leave(e.boss), { width: 200 }));
+    this.endMenu('승리', [{ iconName: 'next', title: '계속', desc: '숲으로 돌아가요', cls: 'gold', onClick: () => this.leave(e.boss) }], '승리!');
   }
 
   // 늪안개 여우: 쓰러진 뒤 계약을 제안한다 (그늘 성향, 여우불, '안개의 주인' 엔딩 조건)
   foxChoice() {
     const s = this.state;
     this.log('여우: "나와 계약하겠니? 안개가 네 편이 되어 줄게. 대신 네 그림자를 조금 나눠 줘."');
-    const box = panel(this, 556, 470, 390, 150);
-    this.menuObjs.push({ destroy: () => box.destroy() });
-    this.menuObjs.push(button(this, 570, 490, '계약한다 (그늘 +15, 여우불)', () => {
-      s.contract = true;
-      s.addAlign(0, 15);
-      s.checkAlignSpells();
-      this.clearMenu();
-      this.log('계약의 안개가 리오의 그림자에 스며들었다. 새 마법: 여우불');
-      this.menuObjs.push(button(this, 560, 560, '계속', () => this.leave(true), { width: 200 }));
-    }, { width: 360, size: 17, height: 36 }));
-    this.menuObjs.push(button(this, 570, 540, '거절하고 놓아준다 (빛 +5)', () => {
-      s.addAlign(5, 0);
-      s.checkAlignSpells();
-      this.clearMenu();
-      this.log('여우는 아쉬운 듯 꼬리를 흔들며 안개 속으로 사라졌다.');
-      this.menuObjs.push(button(this, 560, 560, '계속', () => this.leave(true), { width: 200 }));
-    }, { width: 360, size: 17, height: 36 }));
+    const after = (msg) => {
+      this.log(msg);
+      this.endMenu('승리', [{ iconName: 'next', title: '계속', desc: '숲으로 돌아가요', cls: 'gold', onClick: () => this.leave(true) }]);
+    };
+    this.endMenu('여우의 제안', [
+      {
+        iconName: 'e-mist', title: '계약한다', desc: '그늘 +15, 새 마법 여우불',
+        onClick: () => {
+          s.contract = true;
+          s.addAlign(0, 15);
+          s.checkAlignSpells();
+          after('계약의 안개가 리오의 그림자에 스며들었다. 새 마법: 여우불');
+        },
+      },
+      {
+        iconName: 'sun', title: '거절하고 놓아준다', desc: '빛 +5',
+        onClick: () => {
+          s.addAlign(5, 0);
+          s.checkAlignSpells();
+          after('여우는 아쉬운 듯 꼬리를 흔들며 안개 속으로 사라졌다.');
+        },
+      },
+    ]);
+  }
+
+  // 전투가 끝난 뒤 명령 판: 가운데 큰 글자(banner)와 넓은 선택지
+  endMenu(label, choices, banner, lose = false) {
+    this.menu = 'end';
+    this.cmdTab.replaceChildren(icon('seal'), label);
+    this.cmdBody.replaceChildren(h('div', { class: 'cmds' },
+      choices.map((c, i) => this.cmd({ ...c, hot: `${i + 1}`, cls: `wide ${c.cls || ''}` }))));
+    this.nav.refresh(false);
+    if (banner) this.root.appendChild(h('div', { class: `banner ${lose ? 'lose' : ''}` }, h('h2', {}, banner)));
   }
 
   lose() {
@@ -506,21 +613,27 @@ export class BattleScene extends Phaser.Scene {
     const s = this.state;
     if (s.day >= DAY_LIMIT) {
       this.log('리오는 쓰러졌다... 그대로 심사의 밤이 찾아왔다.');
-      this.menuObjs.push(button(this, 560, 560, '계속', () => {
-        this.scene.stop('World');
-        this.scene.stop('Hud');
-        this.scene.start('Ending');
-      }, { width: 200 }));
+      this.endMenu('패배', [{
+        iconName: 'moon', title: '계속', desc: '심사의 밤으로', cls: 'gold',
+        onClick: () => {
+          this.scene.stop('World');
+          this.scene.stop('Hud');
+          this.scene.start('Ending');
+        },
+      }], '쓰러졌다…', true);
       return;
     }
     const { lost } = s.faint();
     s.save();
     const lostText = Object.entries(lost).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(', ');
     this.log(`리오는 쓰러졌다... 오두막에서 다음 날 깨어났다.${lostText ? ` 잃은 재료: ${lostText}` : ''}`);
-    this.menuObjs.push(button(this, 560, 560, '계속', () => {
-      this.scene.stop('World');
-      this.scene.start('World');
-    }, { width: 200 }));
+    this.endMenu('패배', [{
+      iconName: 'moon', title: '계속', desc: '오두막에서 깨어나요', cls: 'gold',
+      onClick: () => {
+        this.scene.stop('World');
+        this.scene.start('World');
+      },
+    }], '쓰러졌다…', true);
   }
 
   // rebuild=true면 필드를 다시 만든다 (수문장이 사라져야 할 때)
