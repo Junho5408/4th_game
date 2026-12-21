@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { makeArt } from '../art.js';
-import { loadArt } from '../sprites.js';
+import { loadArt, setupArtFilters } from '../sprites.js';
 import { PIXEL_FONT } from '../ui.js';
 
 export class BootScene extends Phaser.Scene {
@@ -15,6 +15,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     makeArt(this);
+    setupArtFilters(this);
     const preview = new URLSearchParams(window.location.search).has('heroine');
     this.scene.start(preview ? 'HeroinePreview' : 'Title');
   }

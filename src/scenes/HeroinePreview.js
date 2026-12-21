@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { VIEW_W, VIEW_H } from '../view.js';
 import { loadHeroine, createHeroine } from '../heroine.js';
 import { panel, textStyle } from '../ui.js';
 
@@ -9,7 +10,8 @@ export class HeroinePreviewScene extends Phaser.Scene {
   preload() { loadHeroine(this); }
 
   create() {
-    const { width, height } = this.scale;
+    const width = VIEW_W;
+    const height = VIEW_H;
     this.add.tileSprite(0, 0, width, height, 'mossground').setOrigin(0, 0).setTileScale(2);
     for (let i = 0; i < 9; i += 1) {
       this.add.image(i * 120 + (i % 2) * 40 - 20, 150 + (i % 3) * 14, 'darktree').setScale(2).setOrigin(0.5, 1);

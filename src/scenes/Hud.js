@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { VIEW_W, VIEW_H } from '../view.js';
 import { DAY_LIMIT } from '../data.js';
 import { panel, textStyle } from '../ui.js';
 
@@ -7,7 +8,8 @@ export class HudScene extends Phaser.Scene {
   constructor() { super('Hud'); }
 
   create() {
-    const { width, height } = this.scale;
+    const width = VIEW_W;
+    const height = VIEW_H;
     panel(this, 8, 6, width - 16, 44);
 
     // 아이콘 + 숫자 묶음 (날짜, 행동력, HP, MP)

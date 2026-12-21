@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { VIEW_W } from '../view.js';
 import { ENDINGS, STATS } from '../data.js';
 import { GameState } from '../state.js';
 import { button, textStyle } from '../ui.js';
@@ -11,7 +12,7 @@ export class EndingScene extends Phaser.Scene {
     const id = s.ending();
     const e = ENDINGS[id];
     GameState.clearSave();
-    const { width } = this.scale;
+    const width = VIEW_W;
     this.add.text(width / 2, 70, '등불 심사의 밤', textStyle(20, '#a89a82')).setOrigin(0.5);
     this.add.text(width / 2, 130, e.title, textStyle(44, '#f3c75f')).setOrigin(0.5);
     this.add.text(width / 2, 250, e.text, textStyle(20, '#f4ead5', { align: 'center', lineSpacing: 10 })).setOrigin(0.5);

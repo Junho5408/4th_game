@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { enemyTexture } from '../sprites.js';
+import { enemyTexture, artScale } from '../sprites.js';
 import { MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT } from '../data.js';
 import { button, panel, textStyle } from '../ui.js';
 import { loadLive2D, createRio, createMonster } from '../live2d.js';
@@ -32,10 +32,12 @@ export class BattleScene extends Phaser.Scene {
     // 배경: 지금 있는 곳의 바닥과 나무를 어둡게 깔아 숲속 공터처럼 보이게
     const zone = this.registry.get('state')?.zone;
     const forest = zone === 'moss';
-    this.add.tileSprite(0, 0, 960, 640, forest ? 'mossground' : 'grass').setOrigin(0, 0).setTileScale(2);
+    const ground = forest ? 'mossground' : 'grass';
+    const treeKey = forest ? 'darktree' : 'tree';
+    this.add.tileSprite(0, 0, 960, 640, ground).setOrigin(0, 0).setTileScale(2 * artScale(ground));
     for (let i = 0; i < 9; i += 1) {
-      this.add.image(i * 120 + (i % 2) * 40 - 20, 120 + (i % 3) * 14, forest ? 'darktree' : 'tree')
-        .setScale(2).setOrigin(0.5, 1);
+      this.add.image(i * 120 + (i % 2) * 40 - 20, 130 + (i % 3) * 14, treeKey)
+        .setScale((treeKey === 'tree' ? 1.25 : 2) * artScale(treeKey)).setOrigin(0.5, 1);
     }
     this.add.rectangle(0, 0, 960, 640, 0x0b0907, 0.45).setOrigin(0, 0);
     // 리오와 적: 고화질 리그 (그림이 없으면 예전 픽셀 그림)
@@ -43,14 +45,14 @@ export class BattleScene extends Phaser.Scene {
     this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
     this.add.ellipse(700, 404, def.boss ? 280 : 190, 40, 0x0b0907, 0.55);
     this.rio = createRio(this, 230, 426, 330);
-    this.playerSprite = this.rio ? this.rio.view : this.add.image(250, 340, 'witch').setScale(2.4);
+    this.playerSprite = this.rio ? this.rio.view : this.add.image(250, 340, 'witch').setScale(2.4 * artScale('witch'));
     this.foe = createMonster(this, this.monsterType, 700, 406, heights[this.monsterType] || 200);
     if (this.foe) {
       this.enemySprite = this.foe.view; // 트윈용 (x, y, alpha)
     } else {
       this.enemySprite = def.boss
-        ? this.add.image(700, 260, 'turtle').setScale(2.2)
-        : this.add.image(700, 270, enemyTexture(this, this.monsterType)).setScale(2.6);
+        ? this.add.image(700, 260, 'turtle').setScale(2.2 * artScale('turtle'))
+        : this.add.image(700, 270, enemyTexture(this, this.monsterType)).setScale(2.6 * artScale(enemyTexture(this, this.monsterType)));
       if (this.enemySprite.texture.key === 'blob') this.enemySprite.setTint(def.tint);
     }
 

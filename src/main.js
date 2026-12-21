@@ -10,17 +10,18 @@ import { AlchemyScene } from './scenes/Alchemy.js';
 import { BattleScene } from './scenes/Battle.js';
 import { EndingScene } from './scenes/Ending.js';
 import { HeroinePreviewScene } from './scenes/HeroinePreview.js';
+import { VIEW_W, VIEW_H, RES, ViewPlugin } from './view.js';
 
-export const WIDTH = 960;
-export const HEIGHT = 640;
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: WIDTH,
-  height: HEIGHT,
+  width: VIEW_W * RES,
+  height: VIEW_H * RES,
   backgroundColor: '#14110f',
-  pixelArt: true,
+  // Canva 일러스트는 부드럽게, 남은 도트 그림은 sprites.js 에서 따로 또렷하게(NEAREST) 맞춘다
+  antialias: true,
+  plugins: { scene: [{ key: 'ViewPlugin', plugin: ViewPlugin, mapping: 'view' }] },
   physics: { default: 'arcade', arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: [

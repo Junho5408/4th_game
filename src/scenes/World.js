@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
-import { enemyTexture } from '../sprites.js';
+import { enemyTexture, artScale } from '../sprites.js';
 import { GATHER, SPAWNS, MONSTERS, ITEMS, GATHER_AP, TRAVEL_AP } from '../data.js';
 
 const W = 1600;
 const H = 1200;
 const SPEED = 190;
 const TALK_RANGE = 56;
+// 앞뜰 흙길 (왼쪽, 위, 오른쪽, 아래). 고화질 길 그림 yard_paths 는 tools/art/make_hd.py 가 같은 모양으로 만든다.
+const YARD_PATHS = [[766, 320, 834, 630], [766, 566, 1560, 634]];
+const YARD_PATHS_AT = { x: 742, y: 296 };
 
 // 탑뷰로 걸어 다니는 필드. state.zone 에 따라 '오두막 앞뜰'(yard) 또는 '이끼 골짜기'(moss)를 그린다.
 export class WorldScene extends Phaser.Scene {
@@ -29,8 +32,11 @@ export class WorldScene extends Phaser.Scene {
 
     const spawn = this.registry.get('spawnAt') || (zone === 'yard' ? { x: 800, y: 440 } : { x: 160, y: 600 });
     this.registry.set('spawnAt', null);
-    this.player = this.physics.add.sprite(spawn.x, spawn.y, 'witch').setDepth(spawn.y);
-    this.player.body.setSize(18, 12).setOffset(7, 34);
+    this.player = this.physics.add.sprite(spawn.x, spawn.y, 'witch').setScale(artScale('witch')).setDepth(spawn.y);
+    // 충돌 상자는 발밑만 (그림 크기 비율로 잡아 고화질/도트 그림 모두 맞게)
+    const pw = this.player.width;
+    const ph = this.player.height;
+    this.player.body.setSize(pw * 0.5, ph * 0.18).setOffset(pw * 0.25, ph * 0.8);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.solids);
 
@@ -58,31 +64,58 @@ export class WorldScene extends Phaser.Scene {
 
   drawGround(zone) {
     const tile = zone === 'yard' ? 'grass' : 'mossground';
-    this.add.tileSprite(0, 0, W, H, tile).setOrigin(0, 0).setDepth(-10);
+    this.add.tileSprite(0, 0, W, H, tile).setOrigin(0, 0).setDepth(-10).setTileScale(artScale(tile));
     if (zone === 'yard') {
       // 오두막에서 동쪽 관문으로 가는 길
-      this.add.tileSprite(800, 380, 64, 120, 'path').setDepth(-9);
-      this.add.tileSprite(1160, 600, 720, 56, 'path').setDepth(-9);
-      this.add.tileSprite(800, 500, 64, 200, 'path').setDepth(-9);
+      if (this.textures.exists('yard_paths')) {
+        this.add.image(YARD_PATHS_AT.x, YARD_PATHS_AT.y, 'yard_paths').setOrigin(0, 0)
+          .setScale(artScale('yard_paths')).setDepth(-9);
+      } else {
+        const s = artScale('path');
+        YARD_PATHS.forEach(([l, t, r, b]) => {
+          this.add.tileSprite(l, t, r - l, b - t, 'path').setOrigin(0, 0).setDepth(-9).setTileScale(s);
+        });
+      }
     }
   }
 
+  // 보이지 않는 충돌 상자 (그림과 따로 두어 그림 크기가 바뀌어도 충돌은 발밑만)
+  addBlock(x, y, w, h) {
+    const z = this.add.zone(x, y, w, h);
+    this.physics.add.existing(z, true);
+    this.solids.add(z);
+    return z;
+  }
+
+  // 발밑 (x, y) 에 그림을 세운다. 깊이는 발밑 y 로 정해 앞뒤가 자연스럽게 겹친다.
+  addProp(x, y, key, extra = 1) {
+    return this.add.image(x, y, key).setOrigin(0.5, 1).setScale(artScale(key) * extra).setDepth(y);
+  }
+
   addTree(x, y, key = 'tree') {
-    const t = this.solids.create(x, y, key).setDepth(y + 20);
-    t.body.setSize(14, 10).setOffset(25, 66);
+    // (x, y) 는 예전처럼 나무 그림의 가운데 근처. 발밑은 그 아래.
+    const foot = y + 36;
+    const t = this.addProp(x, foot, key);
+    this.addBlock(x, foot - 6, Math.max(14, t.displayWidth * 0.18), 12);
     return t;
   }
 
   // 결정적 난수: 매번 같은 숲 배치가 나오도록
   scatterTrees(key, seed, count, avoid) {
     const rnd = new Phaser.Math.RandomDataGenerator([seed]);
+    // 가장자리 숲 벽. 관문 앞(gap)은 비워서 관문이 가려지지 않게 한다.
+    const gaps = avoid.filter((a) => a.gap);
+    const edge = (x, y) => {
+      if (gaps.some((g) => Math.abs(g.y - y) < 110 && Math.abs(g.x - x) < 200)) return;
+      this.addTree(x, y, key);
+    };
     for (let i = 0; i < 40; i += 1) {
-      this.addTree(i * 40 + 20, 20, key);
-      this.addTree(i * 40 + 20, H - 20, key);
+      edge(i * 40 + 20, 20);
+      edge(i * 40 + 20, H - 20);
     }
     for (let i = 0; i < 30; i += 1) {
-      this.addTree(20, i * 40 + 20, key);
-      this.addTree(W - 20, i * 40 + 20, key);
+      edge(20, i * 40 + 20);
+      edge(W - 20, i * 40 + 20);
     }
     let placed = 0;
     while (placed < count) {
@@ -97,23 +130,29 @@ export class WorldScene extends Phaser.Scene {
   buildYard() {
     const avoid = [
       { x: 800, y: 300, r: 160 }, { x: 800, y: 500, r: 120 },
-      { x: 1160, y: 600, r: 120 }, { x: 1400, y: 600, r: 140 }, { x: 1280, y: 400, r: 110 },
+      { x: 1160, y: 600, r: 120 }, { x: 1400, y: 600, r: 140 }, { x: 1280, y: 400, r: 110 }, { x: 1520, y: 600, r: 120, gap: true },
       ...GATHER.yard, ...SPAWNS.yard,
     ];
+    // 길 위에는 나무가 서지 않게 (나무 기준점은 발밑보다 위라서 위쪽으로 넉넉히)
+    YARD_PATHS.forEach(([l, t, r, b]) => {
+      for (let x = l; x <= r; x += 40) {
+        for (let y = t; y <= b; y += 40) avoid.push({ x, y: y - 30, r: 70 });
+      }
+    });
     this.scatterTrees('tree', 'yard', 45, avoid);
 
-    const hut = this.solids.create(800, 300, 'hut').setDepth(300);
-    hut.body.setSize(110, 60).setOffset(9, 50);
+    const hut = this.addProp(800, 366, 'hut');
+    this.addBlock(800, 330, hut.displayWidth * 0.8, 60);
     this.interactables.push({
       x: 800, y: 380, label: '오두막에 들어가기',
       act: () => this.openHut(),
     });
 
     // 수문장 돌거북과 이끼 골짜기 관문
-    this.add.image(1520, 600, 'gate').setDepth(1);
+    this.addProp(1520, 632, 'gate');
     if (!this.state.guardianBeaten) {
-      const turtle = this.physics.add.staticImage(1440, 600, 'turtle').setDepth(600);
-      this.solids.add(turtle);
+      const turtle = this.addProp(1440, 628, 'turtle');
+      this.addBlock(1440, 610, turtle.displayWidth * 0.8, 36);
       this.interactables.push({
         x: 1440, y: 600, label: '수문장 돌거북에게 도전하기',
         act: () => this.startBattle('turtle', null),
@@ -126,9 +165,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   buildMoss() {
-    const avoid = [{ x: 80, y: 600, r: 150 }, ...GATHER.moss, ...SPAWNS.moss];
+    const avoid = [{ x: 80, y: 600, r: 150, gap: true }, ...GATHER.moss, ...SPAWNS.moss];
     this.scatterTrees('darktree', 'moss', 60, avoid);
-    this.add.image(80, 600, 'gate').setDepth(1);
+    this.addProp(80, 632, 'gate');
     this.interactables.push({
       x: 80, y: 600, label: `오두막 앞뜰로 돌아가기 (행동력 ${TRAVEL_AP})`,
       act: () => this.travel('yard', { x: 1380, y: 680 }),
@@ -137,7 +176,7 @@ export class WorldScene extends Phaser.Scene {
 
   buildGatherNodes(zone) {
     this.nodes = GATHER[zone].map((n, i) => {
-      const img = this.add.image(n.x, n.y, n.item).setDepth(n.y);
+      const img = this.add.image(n.x, n.y, n.item).setScale(artScale(n.item)).setDepth(n.y);
       const entry = {
         x: n.x, y: n.y, img, index: i,
         get label() { return `${ITEMS[n.item].name} 채집 (행동력 ${GATHER_AP})`; },
@@ -167,9 +206,10 @@ export class WorldScene extends Phaser.Scene {
       const key = `${zone}:${i}`;
       if (this.state.defeatedToday[key]) return;
       const def = MONSTERS[s.type];
-      const m = this.physics.add.image(s.x, s.y, enemyTexture(this, s.type)).setDepth(s.y);
+      const tex = enemyTexture(this, s.type);
+      const m = this.physics.add.image(s.x, s.y, tex).setScale(artScale(tex)).setDepth(s.y);
       if (m.texture.key === 'blob') m.setTint(def.tint);
-      m.body.setSize(24, 14).setOffset((m.width - 24) / 2, m.height - 16);
+      m.body.setSize(m.width * 0.6, m.height * 0.3).setOffset(m.width * 0.2, m.height * 0.68);
       // 제자리 근처를 천천히 배회
       this.tweens.add({
         targets: m, x: s.x + Phaser.Math.Between(-60, 60), y: s.y + Phaser.Math.Between(-40, 40),
@@ -191,6 +231,8 @@ export class WorldScene extends Phaser.Scene {
     const v = new Phaser.Math.Vector2(vx, vy).normalize().scale(SPEED);
     this.player.setVelocity(v.x, v.y);
     if (vx !== 0) this.player.setFlipX(vx < 0);
+    // 걸을 때 살짝 좌우로 흔들리며 통통 걷는 느낌
+    this.player.setAngle(vx || vy ? Math.sin(this.time.now / 70) * 5 : 0);
     this.player.setDepth(this.player.y);
 
     for (const m of this.monsters) {

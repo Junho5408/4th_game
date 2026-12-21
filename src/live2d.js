@@ -5,6 +5,8 @@
 // 리그는 게임 캔버스 위에 겹친 Canvas2D 층에 실제 화면 해상도로 그린다 (아래 Overlay 참고).
 
 
+import { VIEW_W, RES } from './view.js';
+
 // ------------------------------------------------------------------ 리오
 // 각 파츠: parent 의 이미지 좌표 (x, y) 에 자신의 pivot 을 붙인다. (index.html 의 CONFIG 와 같음)
 const RIO = {
@@ -138,10 +140,10 @@ class Overlay {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     // 게임 좌표 -> 화면 픽셀. 카메라 흔들림도 같이 따라간다.
-    const f = w / this.scene.scale.width;
+    const f = w / VIEW_W;
     const shake = this.scene.cameras.main.shakeEffect;
-    const ox = shake && shake.isRunning ? -(shake._offsetX || 0) : 0;
-    const oy = shake && shake.isRunning ? -(shake._offsetY || 0) : 0;
+    const ox = shake && shake.isRunning ? -(shake._offsetX || 0) / RES : 0;
+    const oy = shake && shake.isRunning ? -(shake._offsetY || 0) / RES : 0;
     const F = new DOMMatrix().scale(f, f).translate(ox, oy);
     for (const a of this.actors) {
       a.t += dt;

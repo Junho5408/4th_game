@@ -2,6 +2,8 @@
 // 패널과 버튼은 직접 그린 9-slice 그림(ui_panel, ui_button…)을 2배로 키워 쓴다.
 // 글꼴은 한글 픽셀 글꼴 Galmuri11 Bold (OFL, public/assets/fonts).
 
+import { VIEW_W, VIEW_H, RES } from './view.js';
+
 export const PIXEL_FONT = 'Galmuri11';
 export const FONT = `"${PIXEL_FONT}", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
 
@@ -23,13 +25,14 @@ export function textStyle(size = 18, color = '#f4ead5', extra = {}) {
     fontSize: `${pixelSize(size)}px`,
     color,
     shadow: { offsetX: 2, offsetY: 2, color: '#120e0c', fill: true },
+    resolution: RES, // 카메라가 RES 배로 확대하므로 글자도 그만큼 촘촘히 그린다
     ...extra,
   };
 }
 
 // 뒤에 깔린 화면을 어둡게 덮는다 (겹친 메뉴가 비쳐 보이지 않게)
 export function dim(scene, alpha = 0.6) {
-  return scene.add.rectangle(0, 0, scene.scale.width, scene.scale.height, 0x0b0907, alpha)
+  return scene.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x0b0907, alpha)
     .setOrigin(0, 0).setInteractive();
 }
 
