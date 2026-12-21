@@ -1,4 +1,4 @@
-// 임시 그림: 코드로 그린 도형 텍스처.
+// 임시 그림: 코드로 그린 도형 텍스처. sprites.js 가 만든 키는 건너뛴다.
 // 무료 에셋(예: Kenney Tiny Town, CC0)을 받으면 public/assets/ 에 넣고
 // Boot 씬에서 같은 키 이름으로 load 하면 이 함수 대신 그 그림이 쓰인다. public/assets/README.md 참고.
 

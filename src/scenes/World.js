@@ -29,7 +29,7 @@ export class WorldScene extends Phaser.Scene {
     const spawn = this.registry.get('spawnAt') || (zone === 'yard' ? { x: 800, y: 440 } : { x: 160, y: 600 });
     this.registry.set('spawnAt', null);
     this.player = this.physics.add.sprite(spawn.x, spawn.y, 'witch').setDepth(spawn.y);
-    this.player.body.setSize(18, 14).setOffset(5, 26);
+    this.player.body.setSize(18, 14).setOffset(7, 26);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.solids);
 
