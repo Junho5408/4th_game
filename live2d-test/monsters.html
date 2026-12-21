@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>적 4종 움직임 테스트</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #1b1f1c; color: #eee; font: 13px/1.4 system-ui, "Malgun Gothic", sans-serif; }
+  #wrap { display: flex; height: 100%; }
+  #stage { flex: 1; position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #notice { position: absolute; left: 12px; top: 12px; right: 12px; display: none; padding: 10px 12px;
+    background: #4a2e1ecc; border: 1px solid #c9a96b; border-radius: 6px; color: #ffe9a8; white-space: pre-line; }
+  #panel { width: 300px; overflow-y: auto; background: #141715; border-left: 1px solid #333; padding: 10px 12px 40px; }
+  #panel h2 { font-size: 14px; margin: 14px 0 6px; color: #f3c75f; }
+  details { border: 1px solid #2c322e; border-radius: 6px; margin: 6px 0; padding: 4px 8px; background: #1a1e1b; }
+  summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+  .row { display: grid; grid-template-columns: 70px 1fr 46px; gap: 6px; align-items: center; margin: 3px 0; }
+  .row span { text-align: right; color: #cfd8d2; font-variant-numeric: tabular-nums; }
+  button { background: #3b302a; color: #f4ead5; border: 1px solid #8a7350; border-radius: 4px; padding: 4px 10px; cursor: pointer; margin: 4px 4px 4px 0; }
+  button:hover { background: #56463b; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage"><canvas id="cv"></canvas><div id="notice"></div></div>
+  <div id="panel"></div>
+</div>
+<script>
+'use strict';
+const PARTS_DIR = (new URLSearchParams(location.search).get('parts') || 'parts') + '/monsters';
+
+// 몬스터마다 파츠(같은 크기 캔버스, 0,0 에 겹침)와 움직임을 정한다.
+// scale: 칸 높이 대비 크기. pivot: 회전/늘림 기준점 (이미지 좌표). spring: 부모가 움직이면 늦게 따라 출렁임.
+const MONSTERS = [
+  { id: 'slime', name: '이슬 젤리', w: 672, h: 715, scale: 0.42, power: 1, speed: 1,
+    parts: [
+      { key: 'slime_body', pivot: [336, 700] },
+      { key: 'slime_drop', parent: 'slime_body', pivot: [337, 186], spring: 1.4 },
+    ],
+    move(t, m, p) { // 말랑하게 늘었다 줄었다 + 통통 튀기
+      const s = Math.sin(t * 3.2);
+      p.slime_body.sx = 1 + 0.06 * s * m;
+      p.slime_body.sy = 1 - 0.07 * s * m;
+      p.slime_body.dy = -Math.max(0, Math.sin(t * 1.6)) * 18 * m;
+    } },
+  { id: 'wisp', name: '길 잃은 도깨비불', w: 599, h: 937, scale: 0.6, power: 1, speed: 1, glow: [300, 700, 420],
+    parts: [
+      { key: 'wisp_body', pivot: [300, 930] },
+      { key: 'wisp_sparks', parent: 'wisp_body', pivot: [300, 500] },
+    ],
+    move(t, m, p) { // 둥실 떠다니며 불꽃이 일렁임
+      p.wisp_body.dy = (-20 - 16 * Math.sin(t * 1.7)) * m;
+      p.wisp_body.sx = 1 + 0.03 * Math.sin(t * 9.1) * m;
+      p.wisp_body.sy = 1 + 0.04 * Math.sin(t * 7.3 + 1) * m;
+      p.wisp_body.rot = 2.5 * Math.sin(t * 2.3) * m;
+      p.wisp_sparks.dy = -30 * ((t * 0.6) % 1) * m;
+      p.wisp_sparks.alpha = 0.4 + 0.6 * Math.abs(Math.sin(t * 3.1));
+    } },
+  { id: 'shroom', name: '심술 버섯', w: 804, h: 927, scale: 0.58, power: 1, speed: 1,
+    parts: [
+      { key: 'shroom_stem', pivot: [400, 910] },
+      { key: 'shroom_cap', parent: 'shroom_stem', pivot: [400, 420], spring: 1 },
+    ],
+    move(t, m, p) { // 씩씩대며 좌우로 뒤뚱
+      p.shroom_stem.rot = 3.5 * Math.sin(t * 2.6) * m;
+      p.shroom_stem.sy = 1 + 0.025 * Math.sin(t * 5.2) * m;
+      p.shroom_stem.sx = 1 - 0.02 * Math.sin(t * 5.2) * m;
+      p.shroom_stem.dy = -Math.abs(Math.sin(t * 2.6)) * 8 * m;
+    } },
+  { id: 'turtle', name: '수문장 돌거북', w: 1024, h: 958, scale: 0.72, power: 1, speed: 1,
+    parts: [
+      { key: 'turtle_body', pivot: [520, 950] },
+      { key: 'turtle_head', parent: 'turtle_body', pivot: [330, 560] },
+    ],
+    move(t, m, p) { // 느릿하게 숨쉬고 고개를 까딱
+      p.turtle_body.sy = 1 + 0.012 * Math.sin(t * 1.4) * m;
+      p.turtle_head.rot = 2.5 * Math.sin(t * 0.9) * m;
+      p.turtle_head.dx = -4 * (Math.sin(t * 0.9) * 0.5 + 0.5) * m;
+      p.turtle_head.dy = 2 * Math.sin(t * 1.4) * m;
+    } },
+];
+
+// ------------------------------------------------------------------ 로드
+const images = {};
+const missing = [];
+function loadAll() {
+  const keys = MONSTERS.flatMap((mo) => mo.parts.map((p) => p.key));
+  return Promise.all(keys.map((k) => new Promise((res) => {
+    const img = new Image();
+    img.onload = () => { images[k] = img; res(); };
+    img.onerror = () => { missing.push(`${k}.png`); res(); };
+    img.src = `${PARTS_DIR}/${k}.png`;
+  })));
+}
+
+// ------------------------------------------------------------------ 상태
+for (const mo of MONSTERS) {
+  mo.state = {};
+  mo.hit = -10;
+  for (const p of mo.parts) {
+    mo.state[p.key] = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, alpha: 1, phi: 0, vphi: 0, by: 0, vby: 0, prev: null, vel: { x: 0, y: 0 } };
+  }
+}
+const opts = { stiffness: 60, damping: 6 };
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const dpr = () => window.devicePixelRatio || 1;
+function resize() {
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * dpr());
+  cv.height = Math.round(r.height * dpr());
+}
+window.addEventListener('resize', resize);
+
+function local(p, s) {
+  const m = new DOMMatrix();
+  m.translateSelf(p.pivot[0] + s.dx, p.pivot[1] + s.dy + s.by);
+  m.rotateSelf(s.rot + s.phi);
+  m.scaleSelf(s.sx, s.sy);
+  m.translateSelf(-p.pivot[0], -p.pivot[1]);
+  return m;
+}
+
+function slot(i) {
+  // 2×2 배치
+  const cols = cv.width > cv.height * 1.2 ? 4 : 2;
+  const rows = Math.ceil(MONSTERS.length / cols);
+  const cw = cv.width / cols, ch = cv.height / rows;
+  const s = Math.min(ch, cw * 1.3); // 칸이 좁으면 줄임
+  return { x: cw * (i % cols) + cw / 2, y: ch * Math.floor(i / cols) + ch * 0.8, s };
+}
+
+function update(t, dt) {
+  MONSTERS.forEach((mo, i) => {
+    const sl = slot(i);
+    const tt = t * mo.speed;
+    for (const k in mo.state) Object.assign(mo.state[k], { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, alpha: 1 });
+    mo.move(tt, mo.power, mo.state);
+    // 맞았을 때: 뒤로 밀렸다가 돌아옴
+    const h = t - mo.hit;
+    if (h < 0.4) {
+      const root = mo.state[mo.parts[0].key];
+      root.dx += Math.sin(h / 0.4 * Math.PI) * 40 * Math.exp(-h * 4);
+      root.rot += Math.sin(h / 0.4 * Math.PI * 2) * 4;
+    }
+    // 월드 행렬
+    mo.world = {};
+    const k = sl.s * mo.scale / mo.h;
+    const base = new DOMMatrix().translateSelf(sl.x, sl.y).scaleSelf(k, k)
+      .translateSelf(-mo.parts[0].pivot[0], -mo.parts[0].pivot[1]);
+    for (const p of mo.parts) {
+      const parent = p.parent ? mo.world[p.parent] : base;
+      const s = mo.state[p.key];
+      if (p.spring && dt > 0) {
+        const q = parent.transformPoint(new DOMPoint(p.pivot[0], p.pivot[1]));
+        if (s.prev) {
+          const vx = (q.x - s.prev.x) / dt, vy = (q.y - s.prev.y) / dt;
+          const ax = (vx - s.vel.x) / dt, ay = (vy - s.vel.y) / dt;
+          s.vel.x += (vx - s.vel.x) * 0.5; s.vel.y += (vy - s.vel.y) * 0.5;
+          const g = p.spring / (k * dpr());
+          const accR = -opts.stiffness * s.phi - opts.damping * s.vphi - ax * 0.02 * g;
+          const accY = -opts.stiffness * s.by - opts.damping * s.vby - ay * 0.03 * g;
+          s.vphi += Math.max(-3000, Math.min(3000, accR)) * dt; s.phi = Math.max(-20, Math.min(20, s.phi + s.vphi * dt));
+          s.vby += Math.max(-3000, Math.min(3000, accY)) * dt; s.by = Math.max(-40, Math.min(40, s.by + s.vby * dt));
+        }
+        s.prev = { x: q.x, y: q.y };
+      }
+      mo.world[p.key] = parent.multiply(local(p, s));
+    }
+  });
+}
+
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const bg = ctx.createLinearGradient(0, 0, 0, cv.height);
+  bg.addColorStop(0, '#24302a'); bg.addColorStop(1, '#141915');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, cv.width, cv.height);
+  MONSTERS.forEach((mo, i) => {
+    const sl = slot(i);
+    const k = sl.s * mo.scale / mo.h;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(sl.x, sl.y, mo.w * 0.32 * k, 22 * k, 0, 0, Math.PI * 2); ctx.fill();
+    const flash = Math.max(0, 1 - (t - mo.hit) / 0.25);
+    for (const p of mo.parts) {
+      const img = images[p.key];
+      ctx.setTransform(mo.world[p.key]);
+      ctx.globalAlpha = mo.state[p.key].alpha;
+      if (img) {
+        ctx.drawImage(img, 0, 0);
+        if (flash > 0) { // 맞으면 하얗게 번쩍
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = flash * 0.6;
+          ctx.drawImage(img, 0, 0);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      } else if (!p.parent) {
+        ctx.fillStyle = 'rgba(201,169,107,0.12)'; ctx.fillRect(0, 0, mo.w, mo.h);
+        ctx.setLineDash([24, 16]); ctx.lineWidth = 6; ctx.strokeStyle = '#c9a96b'; ctx.strokeRect(0, 0, mo.w, mo.h); ctx.setLineDash([]);
+        ctx.fillStyle = '#ffe9a8'; ctx.font = '48px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`${p.key}.png 없음`, mo.w / 2, mo.h / 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (mo.glow && images.wisp_body) { // 도깨비불 빛
+      const g0 = mo.world.wisp_body.transformPoint(new DOMPoint(mo.glow[0], mo.glow[1]));
+      const r = mo.glow[2] * k * (1 + 0.06 * Math.sin(t * 6.1));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(g0.x, g0.y, 0, g0.x, g0.y, r * 1.6);
+      g.addColorStop(0, 'rgba(255,220,120,0.35)'); g.addColorStop(0.4, 'rgba(255,170,60,0.15)'); g.addColorStop(1, 'rgba(255,140,40,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(g0.x, g0.y, r * 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#f3c75f';
+    ctx.font = `${15 * dpr()}px "Malgun Gothic", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(mo.name, sl.x, sl.y + 30 * dpr());
+  });
+}
+
+// ------------------------------------------------------------------ 패널
+function slider(parent, label, obj, key, min, max, step) {
+  const row = document.createElement('div'); row.className = 'row';
+  const l = document.createElement('label'); l.textContent = label;
+  const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value: obj[key] });
+  const v = document.createElement('span'); v.textContent = (+obj[key]).toFixed(2);
+  input.oninput = () => { obj[key] = parseFloat(input.value); v.textContent = obj[key].toFixed(2); };
+  row.append(l, input, v); parent.append(row);
+}
+let now = 0;
+function buildPanel() {
+  const panel = document.getElementById('panel');
+  const h = (t) => { const e = document.createElement('h2'); e.textContent = t; panel.append(e); };
+  h('공통');
+  slider(panel, '스프링', opts, 'stiffness', 10, 150, 1);
+  slider(panel, '감쇠', opts, 'damping', 1, 20, 0.5);
+  const all = document.createElement('button'); all.textContent = '전부 맞기';
+  all.onclick = () => MONSTERS.forEach((mo) => { mo.hit = now; });
+  panel.append(all);
+  h('몬스터별');
+  for (const mo of MONSTERS) {
+    const d = document.createElement('details'); d.open = true;
+    const s = document.createElement('summary'); s.textContent = mo.name; d.append(s);
+    slider(d, '크기', mo, 'scale', 0.1, 1.2, 0.01);
+    slider(d, '움직임', mo, 'power', 0, 3, 0.05);
+    slider(d, '속도', mo, 'speed', 0.2, 3, 0.05);
+    const b = document.createElement('button'); b.textContent = '맞는 모습'; b.onclick = () => { mo.hit = now; };
+    d.append(b);
+    panel.append(d);
+  }
+}
+
+async function main() {
+  buildPanel(); resize();
+  await loadAll();
+  if (missing.length) {
+    const n = document.getElementById('notice'); n.style.display = 'block';
+    n.textContent = `아직 없는 파츠 이미지: ${missing.join(', ')}\n'${PARTS_DIR}/' 폴더에 넣으면 자동으로 쓰여요.`;
+  }
+  let last = performance.now(); const t0 = last;
+  const frame = (ms) => {
+    const dt = Math.min(0.05, (ms - last) / 1000); last = ms; now = (ms - t0) / 1000;
+    try { update(now, dt); render(now); } catch (e) { console.error(e); }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+main();
+window.__mon = { MONSTERS, missing };
+</script>
+</body>
+</html>
