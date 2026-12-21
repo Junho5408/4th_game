@@ -25,7 +25,7 @@ arm.png 는 body.png 와 같은 크기 캔버스입니다.
 
 `art/rio-canva` 의 Canva AI 그림을 `tools/art/cut_rio_parts.py` 로 잘라 만들었습니다.
 - back_hair, lantern: Canva 부위별 그림 그대로
-- hat_front, hat_back: 모자 그림을 안쪽(머리 뒤)과 나머지(머리 앞)로 나눔
+- hat_front, hat_back: 모자 그림을 챙 윗면 경계선에서 나눔. 아래쪽(안쪽과 챙 테두리)은 머리 뒤, 위쪽(꼭대기, 띠, 챙 윗면)은 머리 앞
 - head, front_hair, pupil: 얼굴(눈 뜸) 그림을 색으로 나눠서 잘라냄 (가려지던 이마와 눈 흰자는 채움)
 - eyelid: 얼굴(눈 감음) 그림의 눈 부분을 옮겨 붙임
 - body, arm: 몸 그림에서 오른쪽 팔을 잘라냄

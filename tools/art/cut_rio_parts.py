@@ -179,10 +179,9 @@ def cut_hat():
     line = np.interp(xs, [p[0] for p in HAT_LINE], [p[1] for p in HAT_LINE])
     yy = np.mgrid[0:h, 0:w][0]
     below = yy > line[None, :] + 4
-    inner = np.array(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(29))) > 127
-    back = a & below & inner          # inside of the hat: goes behind the head
+    back = a & below                  # inside and lower rim of the hat: behind the head
     front = hat.copy()
-    front[back, 3] = 0                # crown, band, brim top and the rim edge: in front of the head
+    front[back, 3] = 0                # crown, band and brim top: in front of the head
     rear = hat.copy()
     rear[~back, 3] = 0
     save(front, 'hat_front.png')
