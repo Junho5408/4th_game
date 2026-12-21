@@ -3,7 +3,7 @@
 // 글꼴은 한글 픽셀 글꼴 Galmuri11 Bold (OFL, public/assets/fonts).
 
 import { VIEW_W, VIEW_H, RES } from './view.js';
-import { isHD } from './sprites.js';
+import { isHD, artScale } from './sprites.js';
 
 export const PIXEL_FONT = 'Galmuri11';
 export const FONT = `"${PIXEL_FONT}", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
@@ -41,7 +41,7 @@ export function dim(scene, alpha = 0.6) {
 
 function slice(scene, key, x, y, w, h) {
   const hd = isHD(key);
-  const sc = hd ? 1 / RES : UI_SCALE;
+  const sc = hd ? artScale(key) : UI_SCALE;
   const m = hd ? UI_SLICES[key] : SLICE;
   return scene.add.nineslice(x, y, key, null, w / sc, h / sc, m, m, m, m)
     .setOrigin(0, 0).setScale(sc);

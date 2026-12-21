@@ -7,14 +7,17 @@ import Phaser from 'phaser';
 export const VIEW_W = 960;
 export const VIEW_H = 640;
 export const RES = 2;
+// 필드(World)는 카메라를 더 가까이: 캐릭터가 크게 보이도록
+export const MAP_ZOOM = 1.5;
 
 // 모든 장면에 자동으로 붙는 플러그인: 카메라 확대 + 화면 가운데 맞추기.
+// 장면에 viewZoom 값을 두면 그만큼 더 확대한다 (World).
 // World 처럼 카메라가 주인공을 따라가는 장면은 따라가기가 위치를 다시 정한다.
 export class ViewPlugin extends Phaser.Plugins.ScenePlugin {
   boot() {
     this.systems.events.on('create', () => {
       const cam = this.systems.cameras.main;
-      cam.setZoom(RES);
+      cam.setZoom(RES * (this.scene.viewZoom || 1));
       if (!cam._follow) cam.centerOn(VIEW_W / 2, VIEW_H / 2);
     });
   }

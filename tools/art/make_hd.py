@@ -17,6 +17,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'public' / 'assets' / 'hd'
 RES = 2
+MAP = 3  # 필드 그림 밀도 (카메라 RES x MAP_ZOOM 1.5 = 3). src/sprites.js density() 와 같아야 함
 
 # 키: (원화, 종류, 논리 크기). sprite 는 (긴 쪽 기준 아님) 높이 기준, w 로 시작하면 너비 기준.
 ASSETS = {
@@ -38,6 +39,15 @@ ASSETS = {
     'moss': ('canva-map/moss.png', 'sprite', 28),
     'mushroom': ('canva-map/mushroom.png', 'sprite', 32),
     'dust': ('canva-map/dust.png', 'sprite', 32),
+    # 장식물 (지나갈 수 있는 것과 막는 것은 World.js 에서 정함)
+    'deco_flowers': ('canva-map/deco_flowers.png', 'sprite', 26),
+    'deco_bush': ('canva-map/deco_bush.png', 'sprite', 44),
+    'deco_rocks': ('canva-map/deco_rocks.png', 'sprite', 34),
+    'deco_grass': ('canva-map/deco_grass.png', 'sprite', 24),
+    'deco_stump': ('canva-map/deco_stump.png', 'sprite', 38),
+    'deco_fern': ('canva-map/deco_fern.png', 'sprite', 40),
+    'deco_glowshroom': ('canva-map/deco_glowshroom.png', 'sprite', 34),
+    'deco_log': ('canva-map/deco_log.png', 'sprite_w', 84),
 }
 
 # UI (9-slice). 원화를 잘라 '모서리 장식이 corner 픽셀'이 되도록 줄인다. 게임에서 slice 값과 같아야 함 (src/ui.js UI_SLICES)
@@ -64,7 +74,7 @@ def sprite(img, size, by_width):
     img = img.convert('RGBA')
     img = img.crop(img.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
     w, h = img.size
-    k = (size * RES) / (w if by_width else h)
+    k = (size * MAP) / (w if by_width else h)
     return img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
 
 
@@ -72,13 +82,53 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for key, (src, kind, size, *opt) in ASSETS.items():
         img = Image.open(ROOT / 'art' / src)
-        out = tileable(img, size * RES, **(opt[0] if opt else {})) if kind == 'tile' else sprite(img, size, kind == 'sprite_w')
+        out = tileable(img, size * MAP, **(opt[0] if opt else {})) if kind == 'tile' else sprite(img, size, kind == 'sprite_w')
         out.save(OUT / f'{key}.webp', 'WEBP', quality=90, method=4)
         print(key, out.size)
     paths('yard_paths', 'path', YARD_PATHS)
     ui()
     icons()
     title()
+    effects()
+
+
+def effects():
+    """코드로 만드는 효과 그림: 빛(그림자로도 씀), 바닥 얼룩, 꽃잎, 먼지"""
+    from PIL import ImageDraw, ImageFilter
+    d = MAP
+    # 빛 (흰색 방사형, 색은 게임에서 tint)
+    s = 64 * d
+    yy, xx = np.mgrid[0:s, 0:s]
+    r = np.sqrt((xx - s / 2) ** 2 + (yy - s / 2) ** 2) / (s / 2)
+    a = np.clip(1 - r, 0, 1) ** 2 * 255
+    img = np.full((s, s, 4), 255, np.uint8)
+    img[..., 3] = a.astype(np.uint8)
+    Image.fromarray(img, 'RGBA').save(OUT / 'fx_light.webp', 'WEBP', quality=90)
+    # 바닥 얼룩: 크고 부드러운 명암 덩어리 (타일 반복이 덜 보이게). 512 논리 px 타일, 밀도 1 로 충분
+    n = 256
+    rng = np.random.default_rng(3)
+    small = rng.random((8, 8))
+    small = np.tile(small, (2, 2))  # 이어지게
+    big = Image.fromarray((small * 255).astype(np.uint8)).resize((n * 2, n * 2), Image.BICUBIC).crop((n // 2, n // 2, n // 2 + n, n // 2 + n))
+    v = np.asarray(big.filter(ImageFilter.GaussianBlur(12))).astype(np.float32) / 255
+    # 흰색 + 알파 한 장. 게임에서 어두운 얼룩(검정 tint)으로 쓴다. 검정 그림은 WebGL 에서 거의 안 보여서 tint 로 처리
+    img = np.full((n, n, 4), 255, np.uint8)
+    img[..., 3] = (np.clip(0.55 - v, 0, 1) * 2 * 150).astype(np.uint8)
+    Image.fromarray(img, 'RGBA').save(OUT / 'fx_groundvar.png')
+    # 꽃잎 (분홍 타원)
+    pw, ph = 8 * d, 5 * d
+    img = Image.new('RGBA', (pw, ph))
+    ImageDraw.Draw(img).ellipse((1, 1, pw - 2, ph - 2), fill=(255, 214, 226, 255), outline=(214, 140, 160, 255), width=2)
+    img.save(OUT / 'fx_petal.webp', 'WEBP', quality=90)
+    # 발밑 먼지 (흙색 동그라미)
+    ds = 10 * d
+    yy, xx = np.mgrid[0:ds, 0:ds]
+    r = np.sqrt((xx - ds / 2) ** 2 + (yy - ds / 2) ** 2) / (ds / 2)
+    img = np.zeros((ds, ds, 4), np.uint8)
+    img[..., :3] = (214, 196, 160)
+    img[..., 3] = (np.clip(1 - r, 0, 1) ** 0.8 * 200).astype(np.uint8)
+    Image.fromarray(img, 'RGBA').save(OUT / 'fx_dust.webp', 'WEBP', quality=90)
+    print('effects')
 
 
 def adjust(img, bright=1.0, sat=1.0):
@@ -146,7 +196,7 @@ def paths(key, tile_key, rects, pad=24):
     y0 = min(r[1] for r in rects) - pad
     x1 = max(r[2] for r in rects) + pad
     y1 = max(r[3] for r in rects) + pad
-    w, h = (x1 - x0) * RES, (y1 - y0) * RES
+    w, h = (x1 - x0) * MAP, (y1 - y0) * MAP
     tile = Image.open(OUT / f'{tile_key}.webp').convert('RGB')
     tex = Image.new('RGB', (w, h))
     for ty in range(0, h, tile.height):
@@ -155,13 +205,13 @@ def paths(key, tile_key, rects, pad=24):
     mask = Image.new('L', (w, h), 0)
     d = ImageDraw.Draw(mask)
     for (a, b, c, e) in rects:
-        d.rounded_rectangle(((a - x0) * RES, (b - y0) * RES, (c - x0) * RES, (e - y0) * RES), radius=18 * RES, fill=255)
+        d.rounded_rectangle(((a - x0) * MAP, (b - y0) * MAP, (c - x0) * MAP, (e - y0) * MAP), radius=18 * MAP, fill=255)
     # 가장자리를 들쭉날쭉하게 한 뒤 흐리게
     rng = np.random.default_rng(7)
     noise = Image.fromarray((rng.random((h // 8, w // 8)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
-    m = np.asarray(mask.filter(ImageFilter.GaussianBlur(6 * RES))).astype(np.float32)
+    m = np.asarray(mask.filter(ImageFilter.GaussianBlur(6 * MAP))).astype(np.float32)
     m = np.clip((m - 128) * 2.2 + (np.asarray(noise).astype(np.float32) - 128) * 0.9 + 128, 0, 255)
-    mask = Image.fromarray(m.astype(np.uint8)).filter(ImageFilter.GaussianBlur(2 * RES))
+    mask = Image.fromarray(m.astype(np.uint8)).filter(ImageFilter.GaussianBlur(2 * MAP))
     out = tex.convert('RGBA')
     out.putalpha(mask)
     out.save(OUT / f'{key}.webp', 'WEBP', quality=90, method=4)

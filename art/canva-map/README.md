@@ -27,3 +27,8 @@ white background, no ground, no text". 바닥은 "Seamless tileable top-down ...
 | title_bg.png | 타이틀 배경 | MAHeVkrj5So |
 | ui_panel.png, ui_button.png | 9-slice 패널, 버튼 (hover, disabled 는 밝기만 바꿔 만듦) | MAHeVvL9yIw, MAHeVm4qmKE |
 | icons.png | 해, 등불, 하트, 물방울 아이콘 (한 장을 나눔) | MAHeVhpEUAc |
+
+## 장식물 (200px 미리보기로 충분)
+
+deco_flowers MAHeVoHXxkM, deco_bush MAHeVhnSb1E, deco_rocks MAHeViBXG1o, deco_grass MAHeVtOxQUI,
+deco_stump MAHeVrwliUI, deco_fern MAHeVgAGUj4, deco_glowshroom MAHeVs8USc4, deco_log MAHeVlz8cKg

@@ -11,10 +11,14 @@ export const HD_KEYS = [
   'herb', 'water', 'twig', 'moss', 'mushroom', 'dust',
   'enemy_slime', 'enemy_wisp', 'enemy_shroom', 'turtle',
   'mossground', 'darktree', 'title_bg',
+  'deco_flowers', 'deco_bush', 'deco_rocks', 'deco_grass', 'deco_stump', 'deco_fern', 'deco_glowshroom', 'deco_log',
+  'fx_light', 'fx_groundvar', 'fx_petal', 'fx_dust',
   'ui_panel', 'ui_button', 'ui_button_hover', 'ui_button_disabled',
   'icon_day', 'icon_ap', 'icon_hp', 'icon_mp',
 ];
 const HD = new Set(HD_KEYS);
+// 반투명 그림자/얼룩은 손실 압축(WebP)에서 알파가 깨져 PNG 로 둔다
+const PNG_KEYS = new Set(['fx_groundvar']);
 
 export const ART_KEYS = [
   'witch', 'tree', 'darktree', 'grass', 'mossground', 'path', 'hut', 'gate',
@@ -25,7 +29,7 @@ export const ART_KEYS = [
 ];
 
 export function loadArt(scene) {
-  HD_KEYS.forEach((key) => scene.load.image(key, `assets/hd/${key}.webp`));
+  HD_KEYS.forEach((key) => scene.load.image(key, `assets/hd/${key}.${PNG_KEYS.has(key) ? 'png' : 'webp'}`));
   ART_KEYS.filter((k) => !HD.has(k)).forEach((key) => scene.load.image(key, `assets/art/${key}.png`));
 }
 
@@ -37,9 +41,15 @@ export function setupArtFilters(scene) {
 
 export const isHD = (key) => HD.has(key);
 
-// 그림을 논리 크기로 놓기 위한 배율 (고화질 그림은 1/RES, 도트 그림은 1)
+// 고화질 그림의 밀도 (논리 1px 당 그림 픽셀 수). tools/art/make_hd.py 의 density 와 같아야 한다.
+// 필드 그림은 카메라가 더 가까이 가므로(MAP_ZOOM) 3배, UI 와 타이틀은 2배.
+const DENSITY2 = new Set(['title_bg', 'ui_panel', 'ui_button', 'ui_button_hover', 'ui_button_disabled',
+  'icon_day', 'icon_ap', 'icon_hp', 'icon_mp']);
+export const density = (key) => (DENSITY2.has(key) ? RES : 3);
+
+// 그림을 논리 크기로 놓기 위한 배율 (고화질 그림은 1/밀도, 도트 그림은 1)
 export function artScale(key) {
-  return HD.has(key) ? 1 / RES : 1;
+  return HD.has(key) ? 1 / density(key) : 1;
 }
 
 // 몬스터 종류별 그림이 있으면 그것을, 없으면 색을 입히는 임시 'blob'을 쓴다.
