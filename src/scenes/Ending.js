@@ -1,0 +1,23 @@
+import Phaser from 'phaser';
+import { ENDINGS, STATS } from '../data.js';
+import { GameState } from '../state.js';
+import { button, textStyle } from '../ui.js';
+
+export class EndingScene extends Phaser.Scene {
+  constructor() { super('Ending'); }
+
+  create() {
+    const s = this.registry.get('state');
+    const id = s.ending();
+    const e = ENDINGS[id];
+    GameState.clearSave();
+    const { width } = this.scale;
+    this.add.text(width / 2, 70, '등불 심사의 밤', textStyle(20, '#a89a82')).setOrigin(0.5);
+    this.add.text(width / 2, 130, e.title, textStyle(44, '#f3c75f')).setOrigin(0.5);
+    this.add.text(width / 2, 250, e.text, textStyle(20, '#f4ead5', { align: 'center', lineSpacing: 10 })).setOrigin(0.5);
+    const stats = Object.entries(STATS).map(([k, v]) => `${v.name} ${s.stats[k]}`).join('   ');
+    this.add.text(width / 2, 360, `${stats}\n스탯 합계 ${s.statTotal}   수문장 ${s.guardianBeaten ? '격파' : '미격파'}`,
+      textStyle(16, '#d8ccb4', { align: 'center', lineSpacing: 8 })).setOrigin(0.5);
+    button(this, width / 2 - 130, 450, '처음으로', () => this.scene.start('Title'));
+  }
+}
