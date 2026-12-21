@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DAY_LIMIT } from '../data.js';
-import { textStyle } from '../ui.js';
+import { panel, textStyle } from '../ui.js';
 
 // 화면 위쪽 상태 표시줄, 아래쪽 안내 문구, 잠깐 뜨는 알림
 export class HudScene extends Phaser.Scene {
@@ -8,18 +8,29 @@ export class HudScene extends Phaser.Scene {
 
   create() {
     const { width, height } = this.scale;
-    this.add.rectangle(0, 0, width, 40, 0x1f1a17, 0.85).setOrigin(0, 0);
-    this.status = this.add.text(14, 20, '', textStyle(17)).setOrigin(0, 0.5);
-    this.prompt = this.add.text(width / 2, height - 28, '', textStyle(17, '#f3c75f', {
-      backgroundColor: '#1f1a17cc', padding: { x: 10, y: 5 },
-    })).setOrigin(0.5);
-    this.toastText = this.add.text(width / 2, 70, '', textStyle(17, '#ffffff', {
-      backgroundColor: '#3b302acc', padding: { x: 12, y: 6 },
-    })).setOrigin(0.5).setAlpha(0);
+    panel(this, 8, 6, width - 16, 44);
+
+    // 아이콘 + 숫자 묶음 (날짜, 행동력, HP, MP)
+    this.fields = {};
+    const slots = [['day', 'icon_day', 28], ['ap', 'icon_ap', 200], ['hp', 'icon_hp', 380], ['mp', 'icon_mp', 640]];
+    slots.forEach(([key, icon, x]) => {
+      this.add.image(x, 28, icon).setScale(2);
+      this.fields[key] = this.add.text(x + 22, 28, '', textStyle(17)).setOrigin(0, 0.5);
+    });
+    // HP / MP 막대
+    this.bars = {
+      hp: this.makeBar(520, 28, 0xde6a4e),
+      mp: this.makeBar(780, 28, 0x4c8bd0),
+    };
+
+    this.promptBox = panel(this, 0, 0, 64, 40).setVisible(false);
+    this.prompt = this.add.text(width / 2, height - 30, '', textStyle(17, '#ffe9a8')).setOrigin(0.5);
+    this.toastBox = panel(this, 0, 0, 64, 40).setAlpha(0);
+    this.toastText = this.add.text(width / 2, 82, '', textStyle(17, '#ffffff')).setOrigin(0.5).setAlpha(0);
 
     const ev = this.game.events;
     const onState = () => this.refresh();
-    const onPrompt = (t) => { this.prompt.setText(t).setVisible(!!t); };
+    const onPrompt = (t) => this.setPrompt(t);
     const onToast = (t) => this.toast(t);
     ev.on('state-changed', onState);
     ev.on('prompt', onPrompt);
@@ -32,17 +43,49 @@ export class HudScene extends Phaser.Scene {
     this.refresh();
   }
 
+  makeBar(x, y, color) {
+    const w = 100;
+    this.add.rectangle(x, y, w + 6, 14, 0x120e0c).setOrigin(0, 0.5);
+    this.add.rectangle(x + 3, y, w, 8, 0x3a2f28).setOrigin(0, 0.5);
+    const fill = this.add.rectangle(x + 3, y, w, 8, color).setOrigin(0, 0.5);
+    const shine = this.add.rectangle(x + 3, y - 2, w, 2, 0xffffff, 0.25).setOrigin(0, 0.5);
+    return { fill, shine, w };
+  }
+
+  // 글자 크기에 맞춰 뒤 패널 크기를 다시 잡는다
+  fitBox(box, text) {
+    const w = Math.ceil((text.width + 32) / 2) * 2;
+    const h = 40;
+    box.setSize(w / 2, h / 2).setPosition(text.x - w / 2, text.y - h / 2);
+  }
+
+  setPrompt(t) {
+    this.prompt.setText(t || '').setVisible(!!t);
+    this.promptBox.setVisible(!!t);
+    if (t) this.fitBox(this.promptBox, this.prompt);
+  }
+
   refresh() {
     const s = this.registry.get('state');
     if (!s) return;
-    this.status.setText(
-      `${s.day}일째 / ${DAY_LIMIT}    행동력 ${s.ap}/${s.maxAp}    HP ${s.hp}/${s.maxHp}    MP ${s.mp}/${s.maxMp}`,
-    );
+    this.fields.day.setText(`${s.day}일째 / ${DAY_LIMIT}`);
+    this.fields.ap.setText(`행동력 ${s.ap}/${s.maxAp}`);
+    this.fields.hp.setText(`HP ${s.hp}/${s.maxHp}`);
+    this.fields.mp.setText(`MP ${s.mp}/${s.maxMp}`);
+    const set = (bar, v, max) => {
+      const w = Math.max(0, Math.round((bar.w * v) / Math.max(1, max)));
+      bar.fill.width = w;
+      bar.shine.width = w;
+    };
+    set(this.bars.hp, s.hp, s.maxHp);
+    set(this.bars.mp, s.mp, s.maxMp);
   }
 
   toast(text) {
-    this.tweens.killTweensOf(this.toastText);
+    this.tweens.killTweensOf([this.toastText, this.toastBox]);
     this.toastText.setText(text).setAlpha(1);
-    this.tweens.add({ targets: this.toastText, alpha: 0, delay: 1800, duration: 500 });
+    this.fitBox(this.toastBox, this.toastText);
+    this.toastBox.setAlpha(0.96);
+    this.tweens.add({ targets: [this.toastText, this.toastBox], alpha: 0, delay: 1800, duration: 500 });
   }
 }

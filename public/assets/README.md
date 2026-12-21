@@ -22,6 +22,13 @@
 | enemy_slime / enemy_wisp / enemy_shroom | 약 32~36 | 이슬 젤리 / 도깨비불 / 심술 버섯 |
 | turtle | 84×60 | 수문장 돌거북 |
 | herb, water, twig, moss, mushroom, dust | 24×24 | 채집물 |
+| ui_panel, ui_button(_hover/_disabled) | 24×24 | 9-slice 패널·버튼 (게임에서 2배로 키움) |
+| icon_day, icon_ap, icon_hp, icon_mp | 16×16 | 상단 바 아이콘 |
 
 다른 PNG로 바꾸고 싶으면 같은 이름으로 `art/` 에 덮어쓰면 됩니다.
 `art.js` 의 임시 도형은 그림 파일을 못 불러왔을 때만 쓰입니다.
+
+## 글꼴
+
+`fonts/Galmuri11-Bold.woff2` 는 이소연(quiple)의 한글 픽셀 글꼴 Galmuri11 Bold 입니다.
+SIL Open Font License 1.1 이며, 라이선스 전문은 `fonts/Galmuri-OFL.txt` 에 있습니다.

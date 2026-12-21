@@ -25,9 +25,17 @@ export class BattleScene extends Phaser.Scene {
     this.over = false;
     this.menuObjs = [];
 
-    this.add.rectangle(0, 0, 960, 640, 0x1b2a22).setOrigin(0, 0);
-    this.add.ellipse(250, 380, 180, 40, 0x0f1a14);
-    this.add.ellipse(700, 300, 220, 50, 0x0f1a14);
+    // 배경: 지금 있는 곳의 바닥과 나무를 어둡게 깔아 숲속 공터처럼 보이게
+    const zone = this.registry.get('state')?.zone;
+    const forest = zone === 'moss';
+    this.add.tileSprite(0, 0, 960, 640, forest ? 'mossground' : 'grass').setOrigin(0, 0).setTileScale(2);
+    for (let i = 0; i < 9; i += 1) {
+      this.add.image(i * 120 + (i % 2) * 40 - 20, 120 + (i % 3) * 14, forest ? 'darktree' : 'tree')
+        .setScale(2).setOrigin(0.5, 1);
+    }
+    this.add.rectangle(0, 0, 960, 640, 0x0b0907, 0.45).setOrigin(0, 0);
+    this.add.ellipse(250, 380, 180, 40, 0x0b0907, 0.55);
+    this.add.ellipse(700, 300, 220, 50, 0x0b0907, 0.55);
     this.add.image(250, 340, 'witch').setScale(2.4);
     this.enemySprite = def.boss
       ? this.add.image(700, 260, 'turtle').setScale(2.2)
@@ -113,10 +121,10 @@ export class BattleScene extends Phaser.Scene {
     this.clearMenu();
     const s = this.state;
     const x = 560;
-    let y = 460;
+    let y = 458;
     const btn = (label, fn, disabled = false) => {
-      this.menuObjs.push(button(this, x, y, label, fn, { width: 380, disabled, size: 17 }));
-      y += 42;
+      this.menuObjs.push(button(this, x, y, label, fn, { width: 380, disabled, size: 17, height: 32 }));
+      y += 35;
     };
     if (sub === 'spell') {
       SPELLS.forEach((sp) => btn(`${sp.name} (MP ${sp.mp})`, () => this.castSpell(sp), s.mp < sp.mp));

@@ -533,12 +533,100 @@ def gate():
     return img
 
 
+# ---------------------------------------------------------------- UI (nine-slice pieces and icons)
+UI_INK = hexc('120e0c')
+BRASS = ramp('6b4f2a', '9a7740', 'c9a96b', 'f0d79a')
+
+
+def ui_frame(size, fill_top, fill, fill_bottom, border, hi, lo, ornament=True):
+    """A bordered box meant for nine-slice scaling (corners = 8px)."""
+    w = h = size
+    img = canvas(w, h)
+    img[:, :] = UI_INK
+    img[1:h - 1, 1:w - 1] = border
+    img[1, 2:w - 2] = hi
+    img[2:h - 2, 1] = hi
+    img[h - 2, 2:w - 2] = lo
+    img[2:h - 2, w - 2] = lo
+    img[3:h - 3, 3:w - 3] = UI_INK
+    img[4:h - 4, 4:w - 4] = fill
+    img[4, 4:w - 4] = fill_top
+    img[h - 5, 4:w - 4] = fill_bottom
+    # round the outer corners
+    for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        img[y, x] = (0, 0, 0, 0)
+    if ornament:
+        for cx, cy in ((2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)):
+            img[cy, cx] = BRASS[3]
+    return img
+
+
+def ui_panel():
+    return ui_frame(24, hexc('2b2420'), hexc('1f1a17'), hexc('17130f'),
+                    BRASS[2], BRASS[3], BRASS[0])
+
+
+def ui_button():
+    return ui_frame(24, hexc('6a4c36'), hexc('4a3527'), hexc('3a291e'),
+                    hexc('7a5a3c'), hexc('a07a52'), hexc('4a3527'), ornament=False)
+
+
+def ui_button_hover():
+    return ui_frame(24, hexc('8a6646'), hexc('634733'), hexc('4e3828'),
+                    BRASS[2], BRASS[3], BRASS[0], ornament=False)
+
+
+def ui_button_disabled():
+    return ui_frame(24, hexc('34302c'), hexc('2a2623'), hexc('221f1c'),
+                    hexc('4a443e'), hexc('5a534b'), hexc('38332e'), ornament=False)
+
+
+def icon(draw):
+    img = canvas(16, 16)
+    draw(img)
+    return outline(img, 0.3, color=UI_INK)
+
+
+def icon_day(img):  # sun
+    m = mask_ellipse(16, 16, 8, 8, 4, 4)
+    shade_sphere(img, m, 7, 7, 5, 5, GLOW)
+    for x, y in ((8, 1), (8, 14), (1, 8), (14, 8), (3, 3), (12, 3), (3, 12), (12, 12)):
+        put(img, x - (1 if x > 8 else 0), y - (1 if y > 8 else 0), GLOW[1])
+
+
+def icon_ap(img):  # little lantern
+    img[mask_rect(16, 16, 5, 2, 11, 3)] = BRASS[1]
+    img[mask_rect(16, 16, 4, 3, 12, 13)] = BRASS[1]
+    img[mask_rect(16, 16, 5, 4, 11, 12)] = GLOW[2]
+    img[mask_rect(16, 16, 7, 6, 9, 11)] = GLOW[3]
+    img[mask_rect(16, 16, 4, 13, 12, 14)] = BRASS[0]
+    put(img, 7, 1, BRASS[0])
+    put(img, 8, 1, BRASS[0])
+
+
+def icon_hp(img):  # heart
+    m = mask_ellipse(16, 16, 5.5, 6, 3.5, 3.5) | mask_ellipse(16, 16, 10.5, 6, 3.5, 3.5) | \
+        mask_poly(16, 16, [(2, 7), (14, 7), (8, 14)])
+    shade_sphere(img, m, 6, 5, 7, 7, RED[1:])
+    put(img, 4, 5, CREAM[3])
+
+
+def icon_mp(img):  # magic drop
+    m = mask_ellipse(16, 16, 8, 10, 4.5, 4.5) | mask_poly(16, 16, [(4, 9), (8, 1), (12, 9)])
+    shade_sphere(img, m, 7, 8, 6, 6, BLUE)
+    put(img, 6, 8, CREAM[3])
+
+
 ART = {
     'witch': witch, 'tree': lambda: leafy_tree(LEAF, BARK, seed=1, berries=hexc('f2d0e4')),
     'darktree': fir_tree, 'grass': grass, 'mossground': mossground, 'path': path,
     'hut': hut, 'enemy_slime': slime, 'enemy_wisp': wisp, 'enemy_shroom': shroom, 'turtle': turtle,
     'herb': item_herb, 'water': item_water, 'twig': item_twig, 'moss': item_moss,
     'mushroom': item_mushroom, 'dust': item_dust, 'gate': gate,
+    'ui_panel': ui_panel, 'ui_button': ui_button, 'ui_button_hover': ui_button_hover,
+    'ui_button_disabled': ui_button_disabled,
+    'icon_day': lambda: icon(icon_day), 'icon_ap': lambda: icon(icon_ap),
+    'icon_hp': lambda: icon(icon_hp), 'icon_mp': lambda: icon(icon_mp),
 }
 
 

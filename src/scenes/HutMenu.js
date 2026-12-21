@@ -40,7 +40,7 @@ export class HutMenuScene extends Phaser.Scene {
       textStyle(16, '#f4ead5', { wordWrap: { width: 370 }, lineSpacing: 4 })));
 
     let y = 140;
-    const btn = (label, fn, opts) => { add(button(this, 90, y, label, fn, opts)); y += 50; };
+    const btn = (label, fn, opts) => { add(button(this, 90, y, label, fn, { width: 340, ...opts })); y += 50; };
     btn('수련하기', () => this.open('Training'), { disabled: s.ap < 2 });
     btn('연금하기', () => this.open('Alchemy'), { disabled: s.ap < 1 });
     const last = s.day >= DAY_LIMIT;

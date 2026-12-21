@@ -6,6 +6,8 @@ export const ART_KEYS = [
   'witch', 'tree', 'darktree', 'grass', 'mossground', 'path', 'hut', 'gate',
   'enemy_slime', 'enemy_wisp', 'enemy_shroom', 'turtle',
   'herb', 'water', 'twig', 'moss', 'mushroom', 'dust',
+  'ui_panel', 'ui_button', 'ui_button_hover', 'ui_button_disabled',
+  'icon_day', 'icon_ap', 'icon_hp', 'icon_mp',
 ];
 
 export function loadArt(scene) {
