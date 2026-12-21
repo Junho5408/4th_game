@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import { TRAININGS, STATS, TRAIN_AP, SPIRITS } from '../data.js';
+import { TRAININGS, STATS, TRAIN_AP, TRAIN_MULT, SPIRITS } from '../data.js';
 import {
   mount, h, icon, panelEl, keyNav, btn, apCost,
 } from '../dom.js';
 
 const ICONS = { chop: 'heart-line', meditate: 'lantern', read: 'book', firefly: 'spark', listen: 'leaf', offer: 'heart-line' };
 
-// 수련 고르기. 미니게임 결과 배율(1~3배)을 받아 스탯에 반영한다. '자동'은 1배.
+// 수련 고르기. 미니게임은 잠시 빼 두어서 누르면 바로 TRAIN_MULT 배로 오른다.
 export class TrainingScene extends Phaser.Scene {
   constructor() { super('Training'); }
 
@@ -15,17 +15,16 @@ export class TrainingScene extends Phaser.Scene {
   create() {
     const s = this.state;
     this.root = mount(this, 'train-root');
-    this.nav = keyNav(this, this.root, { back: () => this.back(), columns: 2 });
+    this.nav = keyNav(this, this.root, { back: () => this.back(), columns: 1 });
     const notes = [];
     if (s.hp < s.maxHp * 0.3) notes.push('지쳐 있어서 수련 효율이 절반이에요.');
     if (s.buffs.train) notes.push('산딸기 파이 덕분에 오늘 수련 효과 +50%!');
     const off = s.ap < TRAIN_AP;
     const rows = TRAININGS.map((t, i) => h('div', { class: 'train-row' },
-      h('div', { class: `act nav ${off ? 'disabled' : ''}`, 'data-key': t.id, 'data-hot': `${i + 1}`, onclick: off ? null : () => this.pick(t, true) },
+      h('div', { class: `act nav ${off ? 'disabled' : ''}`, 'data-key': t.id, 'data-hot': `${i + 1}`, onclick: off ? null : () => this.pick(t) },
         h('div', { class: 'icon' }, icon(ICONS[t.id] || 'wand')),
         h('div', { class: 'txt' }, h('b', {}, t.name), h('span', {}, `${STATS[t.stat].name} ${s.stats[t.stat]} · ${STATS[t.stat].desc}`)),
-        h('div', { class: 'cost' }, '미니게임 1~3배')),
-      btn('자동 1배', () => this.pick(t, false), { cls: 'ghost small', disabled: off, key: `${t.id}-auto` })));
+        h('div', { class: 'cost' }, '수련하기'))));
     const p = panelEl({ x: 120, y: 60, w: 720, hgt: 530, title: '수련', iconName: 'wand' },
       h('div', { class: 'btn-row', style: { marginTop: '-6px', marginBottom: '12px' } },
         h('span', { class: 'chipc' }, apCost(TRAIN_AP), ' 행동력'),
@@ -40,23 +39,15 @@ export class TrainingScene extends Phaser.Scene {
     this.nav.refresh();
   }
 
-  pick(t, play) {
+  pick(t) {
     if (!this.state.spendAp(TRAIN_AP)) return;
-    if (play) {
-      this.scene.pause();
-      this.scene.launch('Minigame', {
-        kind: t.minigame,
-        onDone: (mult) => { this.scene.resume(); this.finish(t, mult); },
-      });
-    } else {
-      this.finish(t, 1);
-    }
+    this.finish(t, TRAIN_MULT);
   }
 
   finish(t, mult) {
     const s = this.state;
     const { gain, tired } = s.train(t.stat, mult);
-    let extra = mult > 1 ? ` (미니게임 x${mult.toFixed(1)})` : '';
+    let extra = '';
     if (t.light) {
       s.addAlign(t.light, 0);
       // 정령에게 공물을 바치면 동료 정령도 기뻐한다

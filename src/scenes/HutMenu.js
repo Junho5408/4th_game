@@ -29,7 +29,7 @@ export class HutMenuScene extends Phaser.Scene {
     const ids = Object.keys(SPIRITS).filter((id) => s.recruited[id]);
     const rows = [];
     const row = (o) => rows.push(actRow(o));
-    row({ iconName: 'wand', title: '수련하기', desc: '미니게임으로 스탯을 올려요', cost: apCost(TRAIN_AP), disabled: s.ap < TRAIN_AP, onClick: () => this.open('Training') });
+    row({ iconName: 'wand', title: '수련하기', desc: '스탯을 올려요', cost: apCost(TRAIN_AP), disabled: s.ap < TRAIN_AP, onClick: () => this.open('Training') });
     row({ iconName: 'pot', title: '연금하기', desc: '재료를 끓여 약과 도구를 만들어요', cost: apCost(ALCHEMY_AP), disabled: s.ap < ALCHEMY_AP, onClick: () => this.open('Alchemy') });
     row({ iconName: 'bag', title: '가방', desc: '먹기, 마시기, 마법서 읽기', onClick: () => this.open('Bag', { from: 'HutMenu' }) });
     if (ids.length > 1) {

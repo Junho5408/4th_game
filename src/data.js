@@ -28,7 +28,8 @@ export const STATS = {
   emp: { name: '교감', desc: '동료 정령의 힘, 호감도' },
 };
 
-// 수련은 모두 미니게임(1~3배). '자동 수련'을 고르면 1배.
+// 수련. 미니게임은 버그가 있어 잠시 빼 두었다 (src/scenes/Minigame.js 는 남겨 둠).
+// 그동안은 TRAIN_MULT 배로 바로 오른다 (미니게임 평균값).
 export const TRAININGS = [
   { id: 'chop', stat: 'vit', name: '장작 패기', minigame: 'chop' },
   { id: 'meditate', stat: 'mag', name: '등불 명상', minigame: 'meditate' },
@@ -38,6 +39,7 @@ export const TRAININGS = [
   { id: 'offer', stat: 'emp', name: '정령에게 공물', minigame: 'offer', light: 1 },
 ];
 export const TRAIN_AP = 2;
+export const TRAIN_MULT = 2;
 // 스탯이 높을수록 오르는 폭이 줄어든다: 기본 상승 = TRAIN_K / (스탯 + 10)
 export const TRAIN_K = 44;
 
