@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../view.js';
-import { GameState } from '../state.js';
+import { GameState, loadMemory } from '../state.js';
 import { DAY_LIMIT } from '../data.js';
 import { button, textStyle } from '../ui.js';
 import { artScale } from '../sprites.js';
@@ -41,10 +41,14 @@ export class TitleScene extends Phaser.Scene {
 
     button(this, cx - 130, 300, '새로 시작', () => {
       GameState.clearSave();
-      start(new GameState());
+      start(GameState.newGame());
     });
     button(this, cx - 130, 352, '이어하기', () => start(GameState.load()), { disabled: !GameState.hasSave() });
 
+    const seen = loadMemory().endings.length;
+    if (seen) {
+      this.add.text(cx, 420, `본 엔딩 ${seen}/5 · 새로 시작하면 모든 스탯 +${Math.min(5, seen)}`, textStyle(15, '#d8ccb4')).setOrigin(0.5);
+    }
     this.add.text(cx, height - 50,
       '이동: 방향키/WASD   상호작용: Space 또는 E', textStyle(15, '#a89a82')).setOrigin(0.5);
   }

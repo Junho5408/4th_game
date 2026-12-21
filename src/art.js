@@ -2,6 +2,8 @@
 // 무료 에셋(예: Kenney Tiny Town, CC0)을 받으면 public/assets/ 에 넣고
 // Boot 씬에서 같은 키 이름으로 load 하면 이 함수 대신 그 그림이 쓰인다. public/assets/README.md 참고.
 
+import { ITEMS } from './data.js';
+
 function tex(scene, key, w, h, draw) {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
@@ -85,5 +87,22 @@ export function makeArt(scene) {
   });
   tex(scene, 'spark', 8, 8, (g) => {
     g.fillStyle(0xffffff).fillCircle(4, 4, 4);
+  });
+  // 아직 그림이 없는 재료/아이템: 색 구슬, 마법서는 책 모양 (그림이 생기면 그것을 쓴다)
+  Object.entries(ITEMS).forEach(([key, it]) => {
+    const book = it.kind === 'book' || it.kind === 'rbook';
+    tex(scene, key, 24, 24, (g) => {
+      if (book) {
+        g.fillStyle(0x3a2418).fillRoundedRect(3, 4, 18, 17, 2);
+        g.fillStyle(it.kind === 'book' ? 0x7a3fb0 : 0x2f7a5a).fillRoundedRect(4, 3, 17, 16, 2);
+        g.fillStyle(0xf3c75f).fillRect(7, 7, 11, 2).fillCircle(12, 13, 2);
+        return;
+      }
+      const c = it.color || 0xcccccc;
+      g.fillStyle(0x120e0c, 0.6).fillEllipse(12, 20, 16, 5);
+      g.fillStyle(c).fillCircle(12, 12, 8);
+      g.fillStyle(0xffffff, 0.45).fillCircle(9, 9, 3);
+      g.lineStyle(1.5, 0x2a1d14, 0.9).strokeCircle(12, 12, 8);
+    });
   });
 }

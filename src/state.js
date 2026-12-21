@@ -1,9 +1,25 @@
 import {
-  BASE_AP, DAY_LIMIT, STATS, ITEMS, RECIPES, GATHER, GATHER_REGROW_DAYS,
-  ARCHWITCH_STAT_TOTAL,
+  BASE_AP, DAY_LIMIT, STATS, ITEMS, RECIPES, GATHER, GATHER_REGROW_DAYS, SEASONS, SEASON_DAYS,
+  SEASON_TRIALS, SPELLS, SPIRITS, BOND_MAX, QUESTS, TRAIN_K, ALIGN_SPELL_AT,
+  ARCHWITCH_STAT_TOTAL, APOTHECARY_QUESTS, MISTLORD_SHADOW,
 } from './data.js';
 
-const SAVE_KEY = 'moss-lantern-witch-save-v1';
+const SAVE_KEY = 'moss-lantern-witch-save-v2';
+const OLD_SAVE_KEY = 'moss-lantern-witch-save-v1';
+// 회차 정보 (엔딩을 봐도 지워지지 않음): 본 엔딩, 아는 레시피
+const MEMORY_KEY = 'moss-lantern-witch-memory';
+
+export function loadMemory() {
+  try {
+    return { endings: [], recipes: [], ...JSON.parse(localStorage.getItem(MEMORY_KEY) || '{}') };
+  } catch (e) {
+    return { endings: [], recipes: [] };
+  }
+}
+
+function saveMemory(m) { localStorage.setItem(MEMORY_KEY, JSON.stringify(m)); }
+
+const rand = (n) => Math.floor(Math.random() * n);
 
 // 게임 진행 상태 하나. 씬들은 이 객체를 공유한다.
 export class GameState {
@@ -11,25 +27,60 @@ export class GameState {
     this.day = 1;
     this.stats = { vit: 12, mag: 10, int: 10, agi: 10, sen: 10, emp: 8 };
     this.lampAtk = 6;
+    this.spellBonus = 0;
+    this.inv = { potion: 2 };
+    this.coin = 20;
+    this.zone = 'yard';
+    this.guardians = {};
+    this.firstKills = {};
+    this.regrow = {};
+    this.taken = {}; // 한 번만 줍는 것 (마법서)
+    this.todayGathered = {};
+    this.defeatedToday = {};
+    this.knownRecipes = RECIPES.filter((r) => r.known).map((r) => r.out);
+    this.spells = ['flame'];
+    this.reading = {}; // 마법서 id -> 읽은 정도
+    this.light = 0;
+    this.shadow = 0;
+    this.contract = false;
+    this.partner = null;
+    this.recruited = {};
+    this.bonds = {};
+    this.errand = false;
+    this.questsDone = 0;
+    this.board = [];
+    this.boardDay = 0;
+    this.trials = {};
+    this.journal = 0;
+    this.buffs = {};
     this.hp = this.maxHp;
     this.mp = this.maxMp;
     this.ap = this.maxAp;
-    this.inv = { potion: 1 };
-    this.zone = 'yard';
-    this.guardianBeaten = false;
-    this.firstKills = {};
-    // 채집 지점별 다음에 채집 가능한 날짜. 키: `${zone}:${index}`
-    this.regrow = {};
-    this.todayGathered = {};
-    // 오늘 쓰러뜨린 몬스터. 다음 날 다시 나타난다. 키: `${zone}:${index}`
-    this.defeatedToday = {};
+  }
+
+  // 새 게임: 지난 회차 보너스 (엔딩 하나당 모든 스탯 +1, 최대 +5 / 배운 레시피 유지)
+  static newGame() {
+    const s = new GameState();
+    const mem = loadMemory();
+    const bonus = Math.min(5, mem.endings.length);
+    if (bonus) Object.keys(s.stats).forEach((k) => { s.stats[k] += bonus; });
+    mem.recipes.forEach((r) => { if (!s.knownRecipes.includes(r)) s.knownRecipes.push(r); });
+    s.ngBonus = bonus;
+    s.hp = s.maxHp;
+    s.mp = s.maxMp;
+    s.ap = s.maxAp;
+    return s;
   }
 
   get maxHp() { return 40 + this.stats.vit * 5; }
   get maxMp() { return 10 + this.stats.mag * 2; }
-  get maxAp() { return BASE_AP + Math.floor((this.stats.mag - 10) / 10); }
+  get maxAp() { return BASE_AP + Math.floor((this.stats.mag - 10) / 10) + (this.buffs.ap || 0); }
   get statTotal() { return Object.keys(STATS).reduce((s, k) => s + this.stats[k], 0); }
   get isLastDay() { return this.day >= DAY_LIMIT; }
+  get seasonIndex() { return Math.min(SEASONS.length - 1, Math.floor((this.day - 1) / SEASON_DAYS)); }
+  get season() { return SEASONS[this.seasonIndex]; }
+  get guardianBeaten() { return !!this.guardians.turtle; }
+  get alignment() { return this.light - this.shadow; }
 
   spendAp(n) {
     if (this.ap < n) return false;
@@ -50,77 +101,304 @@ export class GameState {
 
   count(id) { return this.inv[id] || 0; }
 
+  // 'season' 은 지금 계절 재료로 바꿔 읽는다
+  itemOf(id) { return id === 'season' ? this.season.item : id; }
+
+  hasAll(need) {
+    return Object.entries(need).every(([id, n]) => this.count(this.itemOf(id)) >= n);
+  }
+
+  takeAll(need) {
+    Object.entries(need).forEach(([id, n]) => this.removeItem(this.itemOf(id), n));
+  }
+
+  nodeItem(zone, index) { return this.itemOf(GATHER[zone][index].item); }
+
   canGather(zone, index) {
+    const node = GATHER[zone][index];
+    if (node.once) return !this.taken[`${zone}:${index}`];
     return (this.regrow[`${zone}:${index}`] || 0) <= this.day;
   }
 
-  // 채집량: 기본 1개, 감각이 높을수록 2개 확률 증가
+  // 채집량: 기본 1개, 감각이 높을수록 2~3개. 희귀 재료가 붙은 지점은 감각에 따라 덤.
   gather(zone, index) {
     const node = GATHER[zone][index];
-    const bonusChance = Math.min(0.8, (this.stats.sen - 8) * 0.04);
-    const n = 1 + (Math.random() < bonusChance ? 1 : 0);
-    this.addItem(node.item, n);
-    this.todayGathered[node.item] = (this.todayGathered[node.item] || 0) + n;
+    const id = this.nodeItem(zone, index);
+    const out = [];
+    if (node.once) {
+      this.taken[`${zone}:${index}`] = true;
+      this.addItem(id, 1);
+      return [[id, 1]];
+    }
+    const sen = this.stats.sen;
+    let n = 1;
+    if (Math.random() < Math.min(0.85, (sen - 6) * 0.03)) n += 1;
+    if (Math.random() < Math.min(0.5, (sen - 30) * 0.015)) n += 1;
+    this.addItem(id, n);
+    this.todayGathered[id] = (this.todayGathered[id] || 0) + n;
+    out.push([id, n]);
+    if (node.rare && Math.random() < Math.min(0.6, 0.1 + sen * 0.006)) {
+      this.addItem(node.rare, 1);
+      this.todayGathered[node.rare] = (this.todayGathered[node.rare] || 0) + 1;
+      out.push([node.rare, 1]);
+    }
     this.regrow[`${zone}:${index}`] = this.day + GATHER_REGROW_DAYS;
-    return n;
+    return out;
   }
 
-  // 수련: 체력이 30% 미만이면 효율 절반
-  train(stat, mult, hpCost, baseGain) {
+  // 수련: 스탯이 높을수록 상승 폭이 줄고, 체력이 30% 미만이면 절반. 파이 버프는 1.5배.
+  trainCost() { return Math.round(this.maxHp * 0.12); }
+
+  train(stat, mult) {
     const tired = this.hp < this.maxHp * 0.3;
-    const gain = Math.max(1, Math.round(baseGain * mult * (tired ? 0.5 : 1)));
+    const base = TRAIN_K / (this.stats[stat] + 10);
+    const buff = this.buffs.train ? 1.5 : 1;
+    const raw = base * mult * buff * (tired ? 0.5 : 1);
+    // 소수점은 확률로 올림 (스탯이 높아져도 가끔 오른다)
+    const gain = Math.max(1, Math.floor(raw) + (Math.random() < raw % 1 ? 1 : 0));
     this.stats[stat] += gain;
-    this.hp = Math.max(1, this.hp - hpCost);
+    this.hp = Math.max(1, this.hp - this.trainCost());
     return { gain, tired };
   }
 
-  canCraft(recipe) {
-    return Object.entries(recipe.need).every(([id, n]) => this.count(id) >= n);
+  knows(out) { return this.knownRecipes.includes(out); }
+
+  learnRecipe(out) {
+    if (this.knows(out)) return false;
+    this.knownRecipes.push(out);
+    const mem = loadMemory();
+    if (!mem.recipes.includes(out)) { mem.recipes.push(out); saveMemory(mem); }
+    return true;
   }
 
-  // 품질 C~S: 지능 + 운. 품질은 사용 효과 배율에 쓴다.
-  craft(recipe) {
+  canCraft(recipe) { return this.hasAll(recipe.need); }
+
+  // 재료 묶음으로 레시피 찾기 (실험)
+  static findRecipe(need) {
+    const keys = Object.keys(need).filter((k) => need[k] > 0);
+    return RECIPES.find((r) => {
+      const rk = Object.keys(r.need);
+      return rk.length === keys.length && rk.every((k) => need[k] === r.need[k]);
+    }) || null;
+  }
+
+  // 품질 C~S: 지능 + 불 세기 + 운
+  craft(recipe, heat) {
     if (!this.canCraft(recipe)) return null;
-    Object.entries(recipe.need).forEach(([id, n]) => this.removeItem(id, n));
-    const roll = this.stats.int + Math.random() * 10;
-    const grade = roll >= 30 ? 'S' : roll >= 22 ? 'A' : roll >= 15 ? 'B' : 'C';
+    this.takeAll(recipe.need);
+    const heatBonus = heat === recipe.heat ? 8 : -6;
+    const roll = this.stats.int * 0.5 + heatBonus + Math.random() * 12;
+    const grade = roll >= 32 ? 'S' : roll >= 22 ? 'A' : roll >= 12 ? 'B' : 'C';
     const item = ITEMS[recipe.out];
-    // 품질이 A 이상이면 소모품은 1개 더, 영구 강화는 +1 더
-    const bonus = grade === 'A' || grade === 'S' ? 1 : 0;
+    const bonus = grade === 'S' ? 2 : grade === 'A' ? 1 : 0;
+    const learned = this.learnRecipe(recipe.out);
+    let effect = '';
     if (item.kind === 'perm') {
-      if (recipe.out === 'vitalis') this.stats.vit += 3 + bonus;
-      if (recipe.out === 'wick') this.lampAtk += 3 + bonus;
+      this.stats[item.stat] += 3 + bonus;
+      effect = `${STATS[item.stat].name} +${3 + bonus}`;
+    } else if (item.kind === 'part') {
+      this.lampAtk += item.lamp + bonus;
+      this.spellBonus += item.spell || 0;
+      effect = `등불 공격력 +${item.lamp + bonus}${item.spell ? `, 마법 위력 +${Math.round(item.spell * 100)}%` : ''}`;
     } else {
       this.addItem(recipe.out, 1 + bonus);
+      effect = `${item.name} ${1 + bonus}개`;
     }
-    return { grade, item, bonus };
+    return { grade, item, bonus, effect, learned, heatOk: heat === recipe.heat };
   }
 
+  // 실패한 실험: 재료 하나만 날아간다
+  failExperiment(need) {
+    const ids = Object.keys(need).filter((k) => need[k] > 0);
+    const id = ids[rand(ids.length)];
+    this.removeItem(id, 1);
+    return id;
+  }
+
+  // 요리/선물/영약 등 가방에서 바로 쓰기 (필드 밖)
+  useOutside(id) {
+    if (!ITEMS[id] || !this.removeItem(id)) return null;
+    if (id === 'tea') { this.buffs.ap = (this.buffs.ap || 0) + 2; this.ap += 2; return '오늘 행동력 +2'; }
+    if (id === 'pie') { this.buffs.train = true; return '오늘 수련 효과 +50%'; }
+    if (id === 'stew') { this.stats.vit += 1; this.hp = this.maxHp; return 'HP 회복, 체력 +1'; }
+    if (id === 'soup') { this.stats.mag += 1; this.mp = this.maxMp; return 'MP 회복, 마력 +1'; }
+    if (id === 'potion') { this.hp = Math.min(this.maxHp, this.hp + 60); return 'HP 60 회복'; }
+    if (id === 'hipotion') { this.hp = Math.min(this.maxHp, this.hp + 150); return 'HP 150 회복'; }
+    if (id === 'ether') { this.mp = Math.min(this.maxMp, this.mp + 30); return 'MP 30 회복'; }
+    if (id === 'cookie') {
+      if (!this.partner) { this.addItem(id); return null; }
+      this.addBond(this.partner, 8);
+      return `${SPIRITS[this.partner].name}의 호감도 +8`;
+    }
+    this.addItem(id);
+    return null;
+  }
+
+  // 마법서 읽기 (행동력 2): 지능만큼 진도가 나가고, 다 읽으면 마법을 배운다
+  read(bookId) {
+    const book = ITEMS[bookId];
+    const prog = (this.reading[bookId] || 0) + this.stats.int;
+    if (prog >= book.need) {
+      this.removeItem(bookId);
+      delete this.reading[bookId];
+      if (!this.spells.includes(book.spell)) this.spells.push(book.spell);
+      return { done: true, spell: SPELLS.find((s) => s.id === book.spell) };
+    }
+    this.reading[bookId] = prog;
+    return { done: false, prog, need: book.need };
+  }
+
+  readRecipeBook(bookId) {
+    const book = ITEMS[bookId];
+    this.removeItem(bookId);
+    return book.recipes.filter((r) => this.learnRecipe(r));
+  }
+
+  // 성향이 쌓이면 저절로 배우는 마법. 새로 배운 것을 돌려준다.
+  checkAlignSpells() {
+    const got = [];
+    SPELLS.forEach((sp) => {
+      if (this.spells.includes(sp.id)) return;
+      if ((sp.learn === 'light' && this.light >= ALIGN_SPELL_AT)
+        || (sp.learn === 'shadow' && this.shadow >= ALIGN_SPELL_AT)
+        || (sp.learn === 'contract' && this.contract)) {
+        this.spells.push(sp.id);
+        got.push(sp);
+      }
+    });
+    return got;
+  }
+
+  addAlign(light = 0, shadow = 0) {
+    this.light += light;
+    this.shadow += shadow;
+  }
+
+  // 동료 정령
+  recruit(id) {
+    const sp = SPIRITS[id];
+    if (!this.hasAll(sp.want)) return false;
+    this.takeAll(sp.want);
+    this.recruited[id] = true;
+    this.bonds[id] = this.bonds[id] || 10;
+    this.partner = id;
+    return true;
+  }
+
+  addBond(id, n) {
+    if (!id || !this.recruited[id]) return;
+    this.bonds[id] = Math.min(BOND_MAX, (this.bonds[id] || 0) + n);
+  }
+
+  get partnerOut() { return this.partner && !this.errand ? this.partner : null; }
+
+  // 마을 게시판: 하루에 한 번 의뢰 3개를 새로 붙인다
+  refreshBoard() {
+    if (this.boardDay === this.day && this.board.length) return;
+    const pool = QUESTS.map((q) => q.id);
+    this.board = [];
+    while (this.board.length < 3 && pool.length) {
+      this.board.push(pool.splice(rand(pool.length), 1)[0]);
+    }
+    this.boardDay = this.day;
+  }
+
+  completeQuest(qid) {
+    const q = QUESTS.find((x) => x.id === qid);
+    if (!q || !this.hasAll(q.need)) return null;
+    this.takeAll(q.need);
+    this.coin += q.coin;
+    this.questsDone += 1;
+    this.addAlign(3, 0);
+    this.board = this.board.filter((id) => id !== qid);
+    // 의뢰 네 개마다 레시피 하나를 선물 받는다
+    let recipe = null;
+    if (this.questsDone % 4 === 0) {
+      const unknown = RECIPES.filter((r) => !this.knows(r.out));
+      if (unknown.length) {
+        recipe = unknown[rand(unknown.length)].out;
+        this.learnRecipe(recipe);
+      }
+    }
+    return { q, recipe };
+  }
+
+  // 잠들기: 다음 날로. 정령 심부름 결과, 계절 시험 결과를 돌려준다.
   sleep() {
+    const report = {};
+    if (this.errand && this.partner) {
+      // 갈 수 있는 구역의 재료 2~3개 + 호감도
+      const zones = ['yard'];
+      if (this.guardians.turtle) zones.push('moss');
+      if (this.guardians.fox) zones.push('swamp');
+      if (this.guardians.oldtree) zones.push('heart');
+      const got = {};
+      const n = 2 + (Math.random() < this.stats.emp / 80 ? 1 : 0);
+      for (let i = 0; i < n; i += 1) {
+        const z = zones[rand(zones.length)];
+        const nodes = GATHER[z].filter((g) => !g.once);
+        const id = this.itemOf(nodes[rand(nodes.length)].item);
+        got[id] = (got[id] || 0) + 1;
+        this.addItem(id, 1);
+      }
+      this.addBond(this.partner, 3);
+      report.errand = got;
+    }
+    this.errand = false;
+    if (this.partner) this.addBond(this.partner, 1);
+    const trial = SEASON_TRIALS[this.day];
+    if (trial && !this.trials[this.day]) {
+      const pass = this.statTotal >= trial.need;
+      this.trials[this.day] = pass ? 'pass' : 'fail';
+      report.trial = { day: this.day, need: trial.need, pass };
+      if (pass) {
+        Object.entries(trial.reward).forEach(([id, k]) => this.addItem(id, k));
+        this.lampAtk += trial.lamp;
+        report.trial.reward = trial.reward;
+        report.trial.lamp = trial.lamp;
+      }
+    }
+    const oldSeason = this.seasonIndex;
     this.day += 1;
+    if (this.seasonIndex !== oldSeason) report.season = this.season.name;
+    this.buffs = {};
     this.hp = this.maxHp;
     this.mp = this.maxMp;
     this.ap = this.maxAp;
     this.todayGathered = {};
     this.defeatedToday = {};
     this.zone = 'yard';
+    return report;
   }
 
   // 전투에서 졌을 때: 오두막에서 깨어나며 하루를 잃고 그날 채집량 절반을 잃는다.
   faint() {
     const lost = {};
     Object.entries(this.todayGathered).forEach(([id, n]) => {
-      const loss = Math.ceil(n / 2);
-      this.removeItem(id, Math.min(loss, this.count(id)));
-      lost[id] = loss;
+      const loss = Math.min(Math.ceil(n / 2), this.count(id));
+      if (loss > 0) {
+        this.removeItem(id, loss);
+        lost[id] = loss;
+      }
     });
-    this.sleep();
-    return lost;
+    this.errand = false;
+    const report = this.sleep();
+    return { lost, report };
   }
 
   ending() {
-    if (this.guardianBeaten && this.statTotal >= ARCHWITCH_STAT_TOTAL) return 'archwitch';
+    const bondMax = Object.values(this.bonds).some((b) => b >= BOND_MAX);
+    if (this.guardians.heartkeeper && this.statTotal >= ARCHWITCH_STAT_TOTAL) return 'archwitch';
+    if (this.contract && this.shadow >= MISTLORD_SHADOW && this.shadow > this.light) return 'mistlord';
+    if (this.questsDone >= APOTHECARY_QUESTS && this.light > this.shadow) return 'apothecary';
+    if (bondMax) return 'spiritfriend';
     return 'plain';
+  }
+
+  recordEnding(id) {
+    const mem = loadMemory();
+    if (!mem.endings.includes(id)) mem.endings.push(id);
+    saveMemory(mem);
   }
 
   save() {
@@ -128,18 +406,22 @@ export class GameState {
   }
 
   static hasSave() {
-    return !!localStorage.getItem(SAVE_KEY);
+    return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY));
   }
 
   static load() {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY);
     if (!raw) return null;
-    const s = Object.assign(new GameState(), JSON.parse(raw));
+    // 첫 버전 저장 파일은 guardianBeaten 하나만 있었다 (지금은 getter 라 그대로 넣으면 안 됨)
+    const { guardianBeaten, ...data } = JSON.parse(raw);
+    const s = Object.assign(new GameState(), data);
+    if (guardianBeaten !== undefined && !data.guardians) s.guardians = { turtle: !!guardianBeaten };
     return s;
   }
 
   static clearSave() {
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(OLD_SAVE_KEY);
   }
 }
 

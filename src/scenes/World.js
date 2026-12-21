@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { enemyTexture, artScale } from '../sprites.js';
 import { MAP_ZOOM } from '../view.js';
 import { WALK_RIG } from '../walkRig.js';
-import { GATHER, SPAWNS, MONSTERS, ITEMS, GATHER_AP, TRAVEL_AP } from '../data.js';
+import {
+  GATHER, SPAWNS, MONSTERS, ITEMS, GATHER_AP, TRAVEL_AP, ZONES, SPIRITS, HEART_KEEPER_AT, VILLAGE_AP,
+} from '../data.js';
 
 const W = 1600;
 const H = 1200;
@@ -11,6 +13,14 @@ const TALK_RANGE = 56;
 // 앞뜰 흙길 (왼쪽, 위, 오른쪽, 아래). 고화질 길 그림 yard_paths 는 tools/art/make_hd.py 가 같은 모양으로 만든다.
 const YARD_PATHS = [[766, 320, 834, 630], [766, 566, 1560, 634]];
 const YARD_PATHS_AT = { x: 742, y: 296 };
+// 새 구역 그림이 아직 없을 때: 이끼 골짜기 그림에 색을 입혀 쓴다
+const LOOK_FALLBACK = {
+  swampground: ['mossground', 0x9fb4c4], swamptree: ['darktree', 0x8fa0b8],
+  heartground: ['mossground', 0xe0c090], hearttree: ['darktree', 0xf0c080],
+};
+const SPIRITS_AT = Object.fromEntries(Object.values(SPIRITS).map((sp) => [sp.zone, { x: sp.x, y: sp.y }]));
+const WEST_GATE = { x: 80, y: 632 };
+const EAST_GATE = { x: 1520, y: 632 };
 
 // 탑뷰로 걸어 다니는 필드. state.zone 에 따라 '오두막 앞뜰'(yard) 또는 '이끼 골짜기'(moss)를 그린다.
 export class WorldScene extends Phaser.Scene {
@@ -30,7 +40,9 @@ export class WorldScene extends Phaser.Scene {
     this.monsters = [];
 
     if (zone === 'yard') this.buildYard();
-    else this.buildMoss();
+    else this.buildForest(zone);
+    this.buildGates(zone);
+    this.buildSpirit(zone);
     this.buildGatherNodes(zone);
     this.buildMonsters(zone);
 
@@ -45,6 +57,7 @@ export class WorldScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.solids);
     this.playerShadow = this.addShadow(spawn.x, spawn.y + 30, 34);
     this.buildWalker();
+    this.buildPartner();
     this.nextDust = 0;
     this.ambience(zone);
 
@@ -66,13 +79,21 @@ export class WorldScene extends Phaser.Scene {
 
     this.game.events.emit('state-changed');
     this.game.events.emit('toast', zone === 'yard'
-      ? `${this.state.day}일째. 오두막 앞뜰`
-      : '이끼 골짜기');
+      ? `${this.state.day}일째 (${this.state.season.name}). 오두막 앞뜰`
+      : ZONES[zone].name);
+  }
+
+  // 구역 그림 키: 전용 그림이 없으면 대신 쓸 그림과 색
+  look(key) {
+    if (this.textures.exists(key) || !LOOK_FALLBACK[key]) return { key, tint: null };
+    const [k, tint] = LOOK_FALLBACK[key];
+    return { key: k, tint };
   }
 
   drawGround(zone) {
-    const tile = zone === 'yard' ? 'grass' : 'mossground';
-    this.add.tileSprite(0, 0, W, H, tile).setOrigin(0, 0).setDepth(-10).setTileScale(artScale(tile));
+    const { key: tile, tint } = this.look(ZONES[zone].ground);
+    const g = this.add.tileSprite(0, 0, W, H, tile).setOrigin(0, 0).setDepth(-10).setTileScale(artScale(tile));
+    if (tint) g.setTint(tint);
     // 큰 명암 얼룩을 겹쳐 같은 타일이 반복되는 느낌을 줄인다
     if (this.textures.exists('fx_groundvar')) {
       this.add.tileSprite(0, 0, W, H, 'fx_groundvar').setOrigin(0, 0).setDepth(-9.5).setTileScale(2.3)
@@ -131,11 +152,13 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  addTree(x, y, key = 'tree') {
+  addTree(x, y, treeKey = 'tree') {
     // (x, y) 는 예전처럼 나무 그림의 가운데 근처. 발밑은 그 아래.
     const foot = y + 36;
     (this.treeSpots || (this.treeSpots = [])).push({ x, y: foot });
+    const { key, tint } = this.look(treeKey);
     const t = this.addProp(x, foot, key);
+    if (tint) t.setTint(tint);
     this.addShadow(x, foot - 4, t.displayWidth * 0.75, 0.9);
     this.addBlock(x, foot - 6, Math.max(14, t.displayWidth * 0.18), 12);
     this.sway(t, 0.8, this.treeRnd || (this.treeRnd = new Phaser.Math.RandomDataGenerator(['sway'])));
@@ -187,6 +210,15 @@ export class WorldScene extends Phaser.Scene {
         cam.postFX.addVignette(0.5, 0.5, 0.95, 0.25);
         const cm = cam.postFX.addColorMatrix();
         cm.saturate(0.05);
+      } else if (zone === 'swamp') {
+        cam.postFX.addVignette(0.5, 0.5, 0.8, 0.5);
+        const cm = cam.postFX.addColorMatrix();
+        cm.saturate(-0.25);
+        cm.brightness(0.9, true);
+      } else if (zone === 'heart') {
+        cam.postFX.addVignette(0.5, 0.5, 0.8, 0.55);
+        const cm = cam.postFX.addColorMatrix();
+        cm.brightness(0.85);
       } else {
         cam.postFX.addVignette(0.5, 0.5, 0.85, 0.45);
         const cm = cam.postFX.addColorMatrix();
@@ -212,9 +244,23 @@ export class WorldScene extends Phaser.Scene {
         this.time.delayedCall(rnd.between(0, 8000), fly);
       }
     }
-    if (zone === 'moss' && this.textures.exists('fx_light')) {
+    if (zone === 'swamp' && this.textures.exists('fx_light')) {
+      // 낮게 깔린 안개: 크고 흐린 빛 덩어리가 천천히 흘러간다
       const s = artScale('fx_light');
-      const colors = [0xd8ff7a, 0xfff1a0, 0x9dffd8];
+      for (let i = 0; i < 26; i += 1) {
+        const x = rnd.between(0, W);
+        const y = rnd.between(0, H);
+        const f = this.add.image(x, y, 'fx_light').setDepth(4900).setTint(0xdfe8f0)
+          .setScale(s * rnd.realInRange(5, 9)).setAlpha(0.12);
+        this.tweens.add({
+          targets: f, x: x + rnd.between(160, 320), alpha: { from: 0.06, to: 0.2 },
+          duration: rnd.between(9000, 15000), yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+        });
+      }
+    }
+    if ((zone === 'moss' || zone === 'heart') && this.textures.exists('fx_light')) {
+      const s = artScale('fx_light');
+      const colors = zone === 'moss' ? [0xd8ff7a, 0xfff1a0, 0x9dffd8] : [0xffd27a, 0xffb347, 0xfff1a0];
       for (let i = 0; i < 90; i += 1) {
         const x = rnd.between(0, W);
         const y = rnd.between(0, H);
@@ -263,6 +309,7 @@ export class WorldScene extends Phaser.Scene {
     const avoid = [
       { x: 800, y: 300, r: 160 }, { x: 800, y: 500, r: 120 },
       { x: 1160, y: 600, r: 120 }, { x: 1400, y: 600, r: 140 }, { x: 1280, y: 400, r: 110 }, { x: 1520, y: 600, r: 120, gap: true },
+      { x: 100, y: 620, r: 140, gap: true }, { ...SPIRITS_AT.yard, r: 110 },
       ...GATHER.yard, ...SPAWNS.yard,
     ];
     // 길 위에는 나무가 서지 않게 (나무 기준점은 발밑보다 위라서 위쪽으로 넉넉히)
@@ -290,63 +337,189 @@ export class WorldScene extends Phaser.Scene {
       act: () => this.openHut(),
     });
 
-    // 수문장 돌거북과 이끼 골짜기 관문
-    const gate = this.addProp(1520, 632, 'gate');
-    this.addShadow(1520, 628, gate.displayWidth * 0.9, 0.7);
-    if (!this.state.guardianBeaten) {
-      const turtle = this.addProp(1440, 628, 'turtle');
-      this.addShadow(1440, 624, turtle.displayWidth * 0.9, 0.9);
-      this.addBlock(1440, 610, turtle.displayWidth * 0.8, 36);
+    // 마을로 가는 길 (서쪽 표지판)
+    const sign = this.textures.exists('signpost') ? this.addProp(120, 640, 'signpost') : this.addProp(120, 640, 'deco_stump');
+    this.addShadow(120, 636, sign.displayWidth * 0.8, 0.6);
+    this.interactables.push({
+      x: 130, y: 610, label: `마을 다녀오기 (행동력 ${VILLAGE_AP})`,
+      act: () => this.openOverlay('Village'),
+    });
+  }
+
+  // 숲 구역 공통: 나무와 장식물
+  buildForest(zone) {
+    const avoid = [
+      { x: 80, y: 600, r: 150, gap: true }, { x: 1520, y: 600, r: 150, gap: true }, { x: 1440, y: 620, r: 120 },
+      ...GATHER[zone], ...SPAWNS[zone],
+    ];
+    if (SPIRITS_AT[zone]) avoid.push({ ...SPIRITS_AT[zone], r: 110 });
+    if (zone === 'heart') avoid.push({ ...HEART_KEEPER_AT, r: 200 });
+    this.scatterTrees(ZONES[zone].tree, zone, zone === 'moss' ? 60 : 55, avoid);
+    const decos = {
+      moss: [
+        { key: 'deco_log', n: 6, solid: true, gap: 110 },
+        { key: 'deco_rocks', n: 6, solid: true, gap: 70 },
+        { key: 'deco_glowshroom', n: 16, gap: 60, glow: 0x6ff0ff },
+        { key: 'deco_fern', n: 45, gap: 40, sway: 2.5 },
+        { key: 'deco_grass', n: 30, gap: 30, sway: 4 },
+      ],
+      swamp: [
+        { key: 'deco_log', n: 8, solid: true, gap: 110 },
+        { key: 'deco_rocks', n: 4, solid: true, gap: 70 },
+        { key: 'deco_glowshroom', n: 10, gap: 60, glow: 0xbfa6ff },
+        { key: 'deco_grass', n: 70, gap: 26, sway: 5 },
+        { key: 'deco_fern', n: 20, gap: 40, sway: 2.5 },
+      ],
+      heart: [
+        { key: 'deco_stump', n: 6, solid: true, gap: 110 },
+        { key: 'deco_rocks', n: 6, solid: true, gap: 70 },
+        { key: 'deco_glowshroom', n: 24, gap: 50, glow: 0xffc46b },
+        { key: 'deco_fern', n: 30, gap: 40, sway: 2 },
+      ],
+    }[zone];
+    this.decorate(`${zone}-deco`, avoid, decos);
+    if (zone === 'heart') this.buildHeartKeeper();
+  }
+
+  // 관문: 서쪽은 바깥 구역으로 (무료), 동쪽은 안쪽 구역으로 (수문장을 이겨야 열림)
+  buildGates(zone) {
+    const z = ZONES[zone];
+    if (z.prev) {
+      const gate = this.addProp(WEST_GATE.x, WEST_GATE.y, 'gate');
+      this.addShadow(WEST_GATE.x, WEST_GATE.y - 4, gate.displayWidth * 0.9, 0.7);
       this.interactables.push({
-        x: 1440, y: 600, label: '수문장 돌거북에게 도전하기',
-        act: () => this.startBattle('turtle', null),
+        x: 80, y: 600, label: `${ZONES[z.prev].name}(으)로 돌아가기`,
+        act: () => this.travel(z.prev, { x: 1380, y: 680 }, 0),
+      });
+    }
+    if (!z.next) return;
+    const gate = this.addProp(EAST_GATE.x, EAST_GATE.y, 'gate');
+    this.addShadow(EAST_GATE.x, EAST_GATE.y - 4, gate.displayWidth * 0.9, 0.7);
+    const guard = z.guard;
+    if (!this.state.guardians[guard]) {
+      const g = this.mapMonster(guard, 1440, 628, true);
+      this.addShadow(1440, 624, g.displayWidth * 0.9, 0.9);
+      this.addBlock(1440, 610, Math.max(60, g.displayWidth * 0.8), 36);
+      this.interactables.push({
+        x: 1440, y: 600, label: `${MONSTERS[guard].name}에게 도전하기`,
+        act: () => this.startBattle(guard, null),
       });
     }
     this.interactables.push({
-      x: 1520, y: 600, label: `이끼 골짜기로 가기 (행동력 ${TRAVEL_AP})`,
-      act: () => this.travel('moss', { x: 160, y: 600 }),
+      x: 1520, y: 600,
+      get label() { return `${ZONES[z.next].name}(으)로 가기 (행동력 ${TRAVEL_AP})`; },
+      act: () => {
+        if (!this.state.guardians[guard]) {
+          this.game.events.emit('toast', `${MONSTERS[guard].name}이(가) 길을 막고 있어요.`);
+          return;
+        }
+        this.travel(z.next, { x: 160, y: 600 }, TRAVEL_AP);
+      },
     });
   }
 
-  buildMoss() {
-    const avoid = [{ x: 80, y: 600, r: 150, gap: true }, ...GATHER.moss, ...SPAWNS.moss];
-    this.scatterTrees('darktree', 'moss', 60, avoid);
-    this.decorate('moss-deco', avoid, [
-      { key: 'deco_log', n: 6, solid: true, gap: 110 },
-      { key: 'deco_rocks', n: 6, solid: true, gap: 70 },
-      { key: 'deco_glowshroom', n: 16, gap: 60, glow: 0x6ff0ff },
-      { key: 'deco_fern', n: 45, gap: 40, sway: 2.5 },
-      { key: 'deco_grass', n: 30, gap: 30, sway: 4 },
-    ]);
-    const gate = this.addProp(80, 632, 'gate');
-    this.addShadow(80, 628, gate.displayWidth * 0.9, 0.7);
+  buildHeartKeeper() {
+    if (this.state.guardians.heartkeeper) return;
+    const { x, y } = HEART_KEEPER_AT;
+    const k = this.mapMonster('heartkeeper', x, y, true, 1.6);
+    this.addShadow(x, y - 4, k.displayWidth, 0.9);
+    this.addGlow(x, y - k.displayHeight * 0.5, 0xffc46b, 160, y + 1);
+    this.addBlock(x, y - 10, k.displayWidth * 0.7, 40);
     this.interactables.push({
-      x: 80, y: 600, label: `오두막 앞뜰로 돌아가기 (행동력 ${TRAVEL_AP})`,
-      act: () => this.travel('yard', { x: 1380, y: 680 }),
+      x, y: y - 30, label: '숲의 심장지기에게 도전하기 (마지막 시험)',
+      act: () => this.startBattle('heartkeeper', null),
     });
+  }
+
+  // 맵 위 몬스터 그림: 전용 그림이 없으면 색을 입힌 임시 그림
+  mapMonster(type, x, y, prop = false, extra = 1) {
+    const def = MONSTERS[type];
+    let tex = type === 'turtle' ? 'turtle' : enemyTexture(this, type);
+    if (this.textures.exists(`map_${type}`)) tex = `map_${type}`;
+    const scale = artScale(tex) * extra * (tex === 'blob' ? (def.boss ? 2.4 : 1.3) : 1);
+    const img = prop
+      ? this.add.image(x, y, tex).setOrigin(0.5, 1).setScale(scale).setDepth(y)
+      : this.physics.add.image(x, y, tex).setScale(scale).setDepth(y);
+    if (tex === 'blob') img.setTint(def.tint);
+    return img;
+  }
+
+  // 동료로 삼을 수 있는 정령 (아직 동료가 아니면 제자리에서 빛난다)
+  buildSpirit(zone) {
+    Object.entries(SPIRITS).forEach(([id, sp]) => {
+      if (sp.zone !== zone || this.state.recruited[id]) return;
+      const orb = this.addSpiritOrb(sp.x, sp.y, sp.color);
+      const want = () => Object.entries(sp.want).map(([k, n]) => `${ITEMS[k].name} ${n}`).join(', ');
+      this.interactables.push({
+        x: sp.x, y: sp.y + 20,
+        get label() { return `${sp.name}에게 선물하고 동료로 삼기 (${want()})`; },
+        act: () => {
+          if (!this.state.recruit(id)) {
+            this.game.events.emit('toast', `${sp.name}: ${want()}을(를) 가져다주면 따라갈게!`);
+            return;
+          }
+          orb.destroy();
+          this.interactables = this.interactables.filter((it) => it.spirit !== id);
+          this.game.events.emit('toast', `${sp.name}이(가) 동료가 되었다! 전투에서 함께 싸웁니다.`);
+          this.buildPartner();
+          this.game.events.emit('state-changed');
+        },
+        spirit: id,
+      });
+    });
+  }
+
+  addSpiritOrb(x, y, color) {
+    const c = this.add.container(x, y).setDepth(y + 20);
+    if (this.textures.exists('fx_light')) {
+      const s = artScale('fx_light');
+      const halo = this.add.image(0, 0, 'fx_light').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(s * 1.4).setAlpha(0.7);
+      const core = this.add.image(0, 0, 'fx_light').setTint(0xffffff).setBlendMode(Phaser.BlendModes.ADD).setScale(s * 0.35);
+      c.add([halo, core]);
+      this.tweens.add({ targets: halo, alpha: 0.35, scale: s * 1.1, duration: 900, yoyo: true, repeat: -1 });
+    } else {
+      c.add(this.add.circle(0, 0, 8, color));
+    }
+    this.tweens.add({ targets: c, y: y - 10, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    return c;
+  }
+
+  // 동료 정령이 리오 뒤를 졸졸 따라다닌다
+  buildPartner() {
+    if (this.partnerOrb) { this.partnerOrb.destroy(); this.partnerOrb = null; }
+    const id = this.state.partnerOut;
+    if (!id || !this.player) return;
+    this.partnerOrb = this.addSpiritOrb(this.player.x - 30, this.player.y - 30, SPIRITS[id].color);
+    this.tweens.killTweensOf(this.partnerOrb);
+    this.partnerOrb.setScale(0.7);
   }
 
   buildGatherNodes(zone) {
+    const st = this.state;
     this.nodes = GATHER[zone].map((n, i) => {
-      const img = this.add.image(n.x, n.y, n.item).setScale(artScale(n.item));
+      const id = st.nodeItem(zone, i);
+      if (n.once && !st.canGather(zone, i)) return null;
+      const img = this.add.image(n.x, n.y, id).setScale(artScale(id) * (ITEMS[id].kind === 'book' ? 1.2 : 1));
+      if (n.once) this.addGlow(n.x, n.y, 0xfff1a0, 50, n.y + 40);
       img.setDepth(n.y + img.displayHeight * 0.5);
       this.addShadow(n.x, n.y + img.displayHeight * 0.5, img.displayWidth * 0.8, 0.5);
       // 채집할 수 있는 것은 살짝 떠올랐다 내려앉기를 반복
       this.tweens.add({ targets: img, y: n.y - 3, duration: 1100 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       const entry = {
         x: n.x, y: n.y, img, index: i,
-        get label() { return `${ITEMS[n.item].name} 채집 (행동력 ${GATHER_AP})`; },
+        label: n.once ? `${ITEMS[id].name} 줍기` : `${ITEMS[id].name} 채집 (행동력 ${GATHER_AP})`,
         act: () => this.gather(zone, i),
       };
       this.interactables.push(entry);
       return entry;
-    });
+    }).filter(Boolean);
     this.refreshNodes();
   }
 
   refreshNodes() {
     if (!this.nodes) return;
     this.nodes.forEach((n) => {
+      if (n.gone) return;
       const ok = this.state.canGather(this.state.zone, n.index);
       n.img.setAlpha(ok ? 1 : 0.25);
       n.disabled = !ok;
@@ -364,10 +537,7 @@ export class WorldScene extends Phaser.Scene {
     SPAWNS[zone].forEach((s, i) => {
       const key = `${zone}:${i}`;
       if (this.state.defeatedToday[key]) return;
-      const def = MONSTERS[s.type];
-      const tex = enemyTexture(this, s.type);
-      const m = this.physics.add.image(s.x, s.y, tex).setScale(artScale(tex)).setDepth(s.y);
-      if (m.texture.key === 'blob') m.setTint(def.tint);
+      const m = this.mapMonster(s.type, s.x, s.y);
       m.body.setSize(m.width * 0.6, m.height * 0.3).setOffset(m.width * 0.2, m.height * 0.68);
       // 제자리 근처를 천천히 배회
       this.tweens.add({
@@ -465,6 +635,14 @@ export class WorldScene extends Phaser.Scene {
     const foot = this.player.y + this.player.displayHeight * 0.45;
     this.animateWalker(vx, vy, foot);
     if (this.playerShadow) this.playerShadow.setPosition(this.player.x, foot);
+    if (this.partnerOrb) {
+      const side = this.walker && this.walker.flip ? 30 : -30;
+      const tx = this.player.x + side;
+      const ty = foot - 70 + Math.sin(this.time.now / 400) * 6;
+      this.partnerOrb.x += (tx - this.partnerOrb.x) * 0.08;
+      this.partnerOrb.y += (ty - this.partnerOrb.y) * 0.08;
+      this.partnerOrb.setDepth(foot + 1);
+    }
     if (moving && this.time.now > this.nextDust && this.textures.exists('fx_dust')) {
       this.nextDust = this.time.now + 180;
       const d = this.add.image(this.player.x + Phaser.Math.Between(-5, 5), foot, 'fx_dust')
@@ -516,26 +694,33 @@ export class WorldScene extends Phaser.Scene {
   }
 
   gather(zone, index) {
-    if (!this.needAp(GATHER_AP)) return;
+    const once = GATHER[zone][index].once;
+    if (!once && !this.needAp(GATHER_AP)) return;
     const got = this.state.gather(zone, index);
-    const item = ITEMS[GATHER[zone][index].item];
-    this.game.events.emit('toast', `${item.name} ${got}개를 얻었다.`);
+    const text = got.map(([id, n]) => `${ITEMS[id].name} ${n}개`).join(', ');
+    this.game.events.emit('toast', `${text}를 얻었다.${got.length > 1 ? ' (희귀 재료!)' : ''}`);
+    if (once) {
+      const node = this.nodes.find((n) => n.index === index);
+      if (node) { node.img.destroy(); node.disabled = true; node.gone = true; }
+    }
     this.refreshNodes();
     this.game.events.emit('state-changed');
   }
 
-  travel(zone, spawnAt) {
-    if (!this.needAp(TRAVEL_AP)) return;
+  travel(zone, spawnAt, ap = TRAVEL_AP) {
+    if (ap && !this.needAp(ap)) return;
     this.state.zone = zone;
     this.registry.set('spawnAt', spawnAt);
     this.scene.restart();
   }
 
-  openHut() {
+  openHut() { this.openOverlay('HutMenu'); }
+
+  openOverlay(key, data) {
     this.player.setVelocity(0, 0);
     this.game.events.emit('prompt', '');
     this.scene.pause();
-    this.scene.launch('HutMenu');
+    this.scene.launch(key, data);
   }
 
   startBattle(type, key) {
