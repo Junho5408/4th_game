@@ -1,0 +1,33 @@
+# 리오 Live2D 스타일 리깅 테스트
+
+`index.html` 하나로 돌아가는 테스트 페이지입니다. 외부 라이브러리 없이 HTML5 Canvas만 씁니다.
+`parts/` 폴더의 투명 PNG 9장을 불러와 계층으로 연결하고 움직입니다.
+
+## 실행
+
+- `index.html` 을 브라우저(Chrome, Edge)로 더블클릭해서 열면 됩니다.
+- 주소 뒤에 붙일 수 있는 옵션
+  - `?auto` 마우스 없이 시선이 자동으로 움직임
+  - `?pivots` 피벗 위치 표시
+  - `?parts=폴더이름` 다른 파츠 폴더 쓰기
+
+## 파츠와 계층
+
+그리는 순서(뒤→앞): back_hair, body, head, pupil, eyelid, front_hair, hat, arm, lantern
+
+- body → head → (back_hair, pupil, eyelid, front_hair, hat)
+- body → arm → lantern
+
+pupil, eyelid, front_hair 는 head.png 와 같은 크기 캔버스라 위치 0,0 에 겹칩니다.
+arm.png 는 body.png 와 같은 크기 캔버스입니다.
+
+## 파츠 출처
+
+`art/rio-canva` 의 Canva AI 그림을 `tools/art/cut_rio_parts.py` 로 잘라 만들었습니다.
+- back_hair, hat, lantern: Canva 부위별 그림 그대로
+- head, front_hair, pupil: 얼굴(눈 뜸) 그림을 색으로 나눠서 잘라냄 (가려지던 이마와 눈 흰자는 채움)
+- eyelid: 얼굴(눈 감음) 그림의 눈 부분을 옮겨 붙임
+- body, arm: 몸 그림에서 오른쪽 팔을 잘라냄
+
+파츠 PNG를 바꾸면 페이지는 그대로 새 그림을 씁니다. 위치가 어긋나면 오른쪽 패널에서 맞추고
+"현재 설정을 JSON으로 보기" 값을 `index.html` 의 CONFIG 에 옮기면 됩니다.
