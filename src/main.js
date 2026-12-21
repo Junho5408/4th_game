@@ -9,6 +9,7 @@ import { MinigameScene } from './scenes/Minigame.js';
 import { AlchemyScene } from './scenes/Alchemy.js';
 import { BattleScene } from './scenes/Battle.js';
 import { EndingScene } from './scenes/Ending.js';
+import { HeroinePreviewScene } from './scenes/HeroinePreview.js';
 
 export const WIDTH = 960;
 export const HEIGHT = 640;
@@ -24,7 +25,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: [
     BootScene, TitleScene, WorldScene, HudScene, HutMenuScene,
-    TrainingScene, MinigameScene, AlchemyScene, BattleScene, EndingScene,
+    TrainingScene, MinigameScene, AlchemyScene, BattleScene, EndingScene, HeroinePreviewScene,
   ],
 });
 

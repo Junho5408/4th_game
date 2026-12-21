@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><defs>
+<linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#8f4c2c"/><stop offset="0.55" stop-color="#6e3820"/><stop offset="1" stop-color="#4a2314"/>
+</linearGradient>
+<linearGradient id="hairBack" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#5e2f1b"/><stop offset="1" stop-color="#3a1b10"/>
+</linearGradient>
+<radialGradient id="skin" cx="0.45" cy="0.4" r="0.7">
+  <stop offset="0" stop-color="#fff0e4"/><stop offset="0.7" stop-color="#fbd9c2"/><stop offset="1" stop-color="#efbfa2"/>
+</radialGradient>
+<linearGradient id="cloak" x1="0" y1="0" x2="1" y2="0.3">
+  <stop offset="0" stop-color="#4f9a7a"/><stop offset="0.45" stop-color="#2f6b5a"/><stop offset="1" stop-color="#1b3f37"/>
+</linearGradient>
+<linearGradient id="cloakDark" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#2f6b5a"/><stop offset="1" stop-color="#173831"/>
+</linearGradient>
+<linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#7a5bc0"/><stop offset="0.5" stop-color="#4b3584"/><stop offset="1" stop-color="#2a1f45"/>
+</linearGradient>
+<linearGradient id="dress" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#fbf3dc"/><stop offset="1" stop-color="#d6c6a4"/>
+</linearGradient>
+<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#f6e0a4"/><stop offset="0.5" stop-color="#c9a96b"/><stop offset="1" stop-color="#7a5a2e"/>
+</linearGradient>
+<radialGradient id="iris" cx="0.5" cy="0.35" r="0.65">
+  <stop offset="0" stop-color="#ffe7a0"/><stop offset="0.45" stop-color="#e0a23e"/><stop offset="0.85" stop-color="#8a4f1c"/><stop offset="1" stop-color="#4a2410"/>
+</radialGradient>
+<radialGradient id="flame" cx="0.5" cy="0.6" r="0.6">
+  <stop offset="0" stop-color="#fffbe0"/><stop offset="0.4" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a842"/>
+</radialGradient>
+<radialGradient id="glass" cx="0.5" cy="0.55" r="0.65">
+  <stop offset="0" stop-color="#fff6c8"/><stop offset="0.6" stop-color="#ffd56b" stop-opacity="0.95"/><stop offset="1" stop-color="#e08a35" stop-opacity="0.9"/>
+</radialGradient>
+<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+  <stop offset="0" stop-color="#fff2b0" stop-opacity="0.9"/><stop offset="0.35" stop-color="#ffd56b" stop-opacity="0.45"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<!-- side locks -->
+<path d="M232,196 C210,240 204,300 210,360 C214,400 208,430 198,456 C222,448 236,420 238,388 C242,340 238,280 250,226 Z"
+ fill="url(#hair)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M368,196 C390,240 396,300 390,360 C386,400 392,430 402,456 C378,448 364,420 362,388 C358,340 362,280 350,226 Z"
+ fill="url(#hair)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- bangs -->
+<path d="M222,236 C222,186 256,152 300,152 C344,152 378,186 378,236 C370,226 362,214 356,206 C356,222 352,230 346,238
+ C340,230 332,216 322,206 C322,222 316,232 308,240 C306,232 300,218 292,206 C288,222 278,232 264,238
+ C266,232 262,218 256,208 C250,222 240,232 228,240 Z" fill="url(#hair)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- shine -->
+<path d="M246,190 C266,176 290,172 312,174" fill="none" stroke="#c07a45" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+<path d="M330,178 C340,182 348,188 354,196" fill="none" stroke="#c07a45" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+<path d="M214,300 C212,330 214,360 212,390" fill="none" stroke="#a5603a" stroke-width="3" opacity="0.6"/>
+</svg>

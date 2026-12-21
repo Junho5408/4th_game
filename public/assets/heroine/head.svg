@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><defs>
+<linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#8f4c2c"/><stop offset="0.55" stop-color="#6e3820"/><stop offset="1" stop-color="#4a2314"/>
+</linearGradient>
+<linearGradient id="hairBack" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#5e2f1b"/><stop offset="1" stop-color="#3a1b10"/>
+</linearGradient>
+<radialGradient id="skin" cx="0.45" cy="0.4" r="0.7">
+  <stop offset="0" stop-color="#fff0e4"/><stop offset="0.7" stop-color="#fbd9c2"/><stop offset="1" stop-color="#efbfa2"/>
+</radialGradient>
+<linearGradient id="cloak" x1="0" y1="0" x2="1" y2="0.3">
+  <stop offset="0" stop-color="#4f9a7a"/><stop offset="0.45" stop-color="#2f6b5a"/><stop offset="1" stop-color="#1b3f37"/>
+</linearGradient>
+<linearGradient id="cloakDark" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#2f6b5a"/><stop offset="1" stop-color="#173831"/>
+</linearGradient>
+<linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#7a5bc0"/><stop offset="0.5" stop-color="#4b3584"/><stop offset="1" stop-color="#2a1f45"/>
+</linearGradient>
+<linearGradient id="dress" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#fbf3dc"/><stop offset="1" stop-color="#d6c6a4"/>
+</linearGradient>
+<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#f6e0a4"/><stop offset="0.5" stop-color="#c9a96b"/><stop offset="1" stop-color="#7a5a2e"/>
+</linearGradient>
+<radialGradient id="iris" cx="0.5" cy="0.35" r="0.65">
+  <stop offset="0" stop-color="#ffe7a0"/><stop offset="0.45" stop-color="#e0a23e"/><stop offset="0.85" stop-color="#8a4f1c"/><stop offset="1" stop-color="#4a2410"/>
+</radialGradient>
+<radialGradient id="flame" cx="0.5" cy="0.6" r="0.6">
+  <stop offset="0" stop-color="#fffbe0"/><stop offset="0.4" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a842"/>
+</radialGradient>
+<radialGradient id="glass" cx="0.5" cy="0.55" r="0.65">
+  <stop offset="0" stop-color="#fff6c8"/><stop offset="0.6" stop-color="#ffd56b" stop-opacity="0.95"/><stop offset="1" stop-color="#e08a35" stop-opacity="0.9"/>
+</radialGradient>
+<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+  <stop offset="0" stop-color="#fff2b0" stop-opacity="0.9"/><stop offset="0.35" stop-color="#ffd56b" stop-opacity="0.45"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<!-- ears -->
+<ellipse cx="226" cy="262" rx="10" ry="16" fill="#f6cfb5" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="374" cy="262" rx="10" ry="16" fill="#f6cfb5" stroke="#2a1610" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- face -->
+<path d="M226,230 C224,292 256,332 300,340 C344,332 376,292 374,230 C372,178 340,158 300,158 C260,158 228,178 226,230 Z"
+ fill="url(#skin)" stroke="#2a1610" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- shadow under the bangs -->
+<path d="M232,236 C260,246 280,236 300,246 C320,236 342,248 368,236 L368,222 L232,222 Z" fill="#e8b496" opacity="0.7"/>
+<!-- brows -->
+<path d="M250,226 C258,222 268,221 276,223 M324,223 C332,221 342,222 350,226" fill="none" stroke="#6b3a24" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+<!-- blush -->
+<ellipse cx="252" cy="298" rx="17" ry="8" fill="#f29a8c" opacity="0.45"/>
+<ellipse cx="348" cy="298" rx="17" ry="8" fill="#f29a8c" opacity="0.45"/>
+<path d="M244,296 L250,292 M254,298 L260,294 M340,298 L346,294 M350,296 L356,292" stroke="#e07a6a" stroke-width="1.8" opacity="0.6"/>
+<!-- nose -->
+<path d="M302,280 C303,286 301,290 298,291" fill="none" stroke="#d4917a" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

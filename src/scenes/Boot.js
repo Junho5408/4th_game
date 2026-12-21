@@ -15,6 +15,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     makeArt(this);
-    this.scene.start('Title');
+    const preview = new URLSearchParams(window.location.search).has('heroine');
+    this.scene.start(preview ? 'HeroinePreview' : 'Title');
   }
 }
