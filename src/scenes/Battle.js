@@ -43,10 +43,10 @@ export class BattleScene extends Phaser.Scene {
     this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
     this.add.ellipse(700, 404, def.boss ? 280 : 190, 40, 0x0b0907, 0.55);
     this.rio = createRio(this, 230, 426, 330);
-    this.playerSprite = this.rio ? this.rio.image : this.add.image(250, 340, 'witch').setScale(2.4);
+    this.playerSprite = this.rio ? this.rio.view : this.add.image(250, 340, 'witch').setScale(2.4);
     this.foe = createMonster(this, this.monsterType, 700, 406, heights[this.monsterType] || 200);
     if (this.foe) {
-      this.enemySprite = this.foe.image;
+      this.enemySprite = this.foe.view; // 트윈용 (x, y, alpha)
     } else {
       this.enemySprite = def.boss
         ? this.add.image(700, 260, 'turtle').setScale(2.2)

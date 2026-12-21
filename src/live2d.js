@@ -2,10 +2,8 @@
 // live2d-test/index.html, monsters.html 의 리그를 게임으로 옮긴 것이다.
 // 파츠 그림: public/assets/live2d/{rio,monsters}/*.webp (tools/art/export_live2d.py 가 만듦)
 //
-// 리그는 Canvas2D 로 자기 캔버스에 그리고, Phaser 는 그 캔버스를 텍스처로 화면에 올린다.
-// 맵은 픽셀아트(pixelArt: true)지만 이 텍스처만 부드러운(LINEAR) 필터를 쓴다.
+// 리그는 게임 캔버스 위에 겹친 Canvas2D 층에 실제 화면 해상도로 그린다 (아래 Overlay 참고).
 
-import Phaser from 'phaser';
 
 // ------------------------------------------------------------------ 리오
 // 각 파츠: parent 의 이미지 좌표 (x, y) 에 자신의 pivot 을 붙인다. (index.html 의 CONFIG 와 같음)
@@ -109,35 +107,89 @@ const ACTIONS = {
   cast: { time: 0.6, fn: (u) => ({ dx: 0, rot: 0, sq: -0.05 * Math.sin(u * Math.PI), dy: -16 * Math.sin(u * Math.PI) }) },
 };
 
-// ------------------------------------------------------------------ 공통 화면 객체
-// x, y: 발밑 위치 (게임 좌표). height: 화면에서의 키 (게임 px). face: 1 = 오른쪽을 봄
-class LiveActor {
-  constructor(scene, x, y, height, boxW, boxH, face) {
+// ------------------------------------------------------------------ 고해상도 그리기 층
+// Phaser 화면은 960x640 으로 그린 뒤 창 크기에 맞게 늘려서, 고화질 그림도 같이 뭉개진다.
+// 그래서 리그는 게임 캔버스 위에 겹친 별도 캔버스에 '실제 화면 픽셀' 해상도로 그린다.
+// (전투 장면 하나에 하나. 장면이 끝나면 지운다.)
+class Overlay {
+  constructor(scene) {
     this.scene = scene;
-    this.face = face;
-    this.height = height;
-    this.res = 2; // 게임 해상도보다 2배로 그려서 화면을 키워도 선명하게
-    this.boxW = boxW;
-    this.boxH = boxH;
-    this.key = `l2d_canvas_${LiveActor.count = (LiveActor.count || 0) + 1}`;
-    this.tex = scene.textures.createCanvas(this.key, boxW * this.res, boxH * this.res);
-    this.tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    this.ctx = this.tex.getContext();
-    this.foot = { x: boxW / 2, y: boxH - 14 }; // 캔버스 안 발밑 위치 (게임 px)
-    this.image = scene.add.image(x, y, this.key)
-      .setOrigin(this.foot.x / boxW, this.foot.y / boxH).setScale(1 / this.res);
-    this.t = 0;
-    this.action = null;
-    this.flashT = -10;
+    this.actors = [];
+    this.cv = document.createElement('canvas');
+    Object.assign(this.cv.style, { position: 'fixed', left: '0px', top: '0px', pointerEvents: 'none', zIndex: 5 });
+    document.body.appendChild(this.cv);
+    this.ctx = this.cv.getContext('2d');
     this.onUpdate = (_time, delta) => this.tick(Math.min(0.05, delta / 1000));
     scene.events.on('update', this.onUpdate);
     scene.events.once('shutdown', () => this.destroy());
   }
 
+  tick(dt) {
+    const game = this.scene.game.canvas;
+    const r = game.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(r.width * dpr);
+    const h = Math.round(r.height * dpr);
+    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
+    Object.assign(this.cv.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // 게임 좌표 -> 화면 픽셀. 카메라 흔들림도 같이 따라간다.
+    const f = w / this.scene.scale.width;
+    const shake = this.scene.cameras.main.shakeEffect;
+    const ox = shake && shake.isRunning ? -(shake._offsetX || 0) : 0;
+    const oy = shake && shake.isRunning ? -(shake._offsetY || 0) : 0;
+    const F = new DOMMatrix().scale(f, f).translate(ox, oy);
+    for (const a of this.actors) {
+      a.t += dt;
+      a.update(a.t, dt);
+      if (a.view.alpha <= 0.001) continue;
+      ctx.globalAlpha = 1;
+      a.draw(ctx, a.t, F.translate(a.view.x, a.view.y), a.view.alpha);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  destroy() {
+    if (!this.scene) return;
+    this.scene.events.off('update', this.onUpdate);
+    this.cv.remove();
+    this.scene = null;
+  }
+}
+
+function overlayOf(scene) {
+  if (!scene.__l2dOverlay || !scene.__l2dOverlay.scene) {
+    scene.__l2dOverlay = new Overlay(scene);
+  }
+  return scene.__l2dOverlay;
+}
+
+// ------------------------------------------------------------------ 공통 화면 객체
+// view: 발밑 위치 (게임 좌표)와 투명도. Phaser 트윈 대상으로 써도 된다.
+// height: 화면에서의 키 (게임 px). face: 1 = 오른쪽을 봄
+class LiveActor {
+  constructor(scene, x, y, height, face) {
+    this.overlay = overlayOf(scene);
+    this.face = face;
+    this.height = height;
+    this.view = { x, y, alpha: 1 };
+    this.t = 0;
+    this.action = null;
+    this.flashT = -10;
+  }
+
+  start() { this.overlay.actors.push(this); }
+
   play(name) {
     this.action = { name, start: this.t };
     if (ACTIONS[name].flash) this.flashT = this.t;
   }
+
+  flash() { return Math.max(0, 1 - (this.t - this.flashT) / 0.25); }
 
   actionPose() {
     if (!this.action) return { dx: 0, dy: 0, rot: 0, sq: 0 };
@@ -147,38 +199,29 @@ class LiveActor {
     return { dy: 0, ...a.fn(u, this.face) };
   }
 
-  tick(dt) {
-    this.t += dt;
-    const { ctx, res } = this;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.boxW * res, this.boxH * res);
-    this.update(this.t, dt);
-    this.draw(ctx, this.t);
-    // 맞았을 때 하얀 번쩍임: 그려진 부분에만 흰색을 얹는다
-    const flash = Math.max(0, 1 - (this.t - this.flashT) / 0.25);
-    if (flash > 0) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = `rgba(255,255,255,${0.55 * flash})`;
-      ctx.fillRect(0, 0, this.boxW * res, this.boxH * res);
+  // 그림 한 장 그리기. 맞았을 때는 같은 그림을 '더하기'로 한 번 더 그려 하얗게 번쩍인다.
+  drawImg(ctx, img, alpha, fl) {
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, 0, 0);
+    if (fl > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha * fl * 0.6;
+      ctx.drawImage(img, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
     }
-    this.tex.refresh();
   }
 
   destroy() {
-    if (!this.scene) return;
-    this.scene.events.off('update', this.onUpdate);
-    this.image.destroy();
-    this.scene.textures.remove(this.key);
-    this.scene = null;
+    const list = this.overlay.actors;
+    const i = list.indexOf(this);
+    if (i >= 0) list.splice(i, 1);
   }
 }
 
 // ------------------------------------------------------------------ 리오 리그
 class RioActor extends LiveActor {
   constructor(scene, x, y, height) {
-    super(scene, x, y, height, Math.ceil(height * 0.75) + 150, height + 40, 1);
+    super(scene, x, y, height, 1);
     this.images = {};
     Object.keys(RIO).forEach((n) => { this.images[n] = imageOf(scene, 'rio', n); });
     this.ok = !!(this.images.body && this.images.head);
@@ -188,7 +231,7 @@ class RioActor extends LiveActor {
     this.blink = { next: 1.5 + Math.random() * 2, start: -1 };
     this.glowBoost = 0;
     this.world = {};
-    this.k = (height * this.res) / RIO_HEIGHT;
+    this.k = height / RIO_HEIGHT; // 리그 좌표 -> 게임 px
   }
 
   play(name) {
@@ -223,8 +266,8 @@ class RioActor extends LiveActor {
     const mx = this.gaze.x;
     const my = this.gaze.y;
     const br = Math.sin((t / 3.6) * Math.PI * 2);
-    S.body.dx = pose.dx / (this.k / this.res);
-    S.body.dy = -6 * (br * 0.5 + 0.5) + (pose.dy || 0) / (this.k / this.res);
+    S.body.dx = pose.dx / this.k;
+    S.body.dy = -6 * (br * 0.5 + 0.5) + (pose.dy || 0) / this.k;
     S.body.sy = 1 + 0.008 * br - pose.sq;
     S.body.sx = 1 + pose.sq * 0.6;
     S.body.rot = 0.5 * Math.sin(t * 2 * Math.PI / 5.3) + pose.rot;
@@ -253,7 +296,7 @@ class RioActor extends LiveActor {
     S.eyelid.alpha = Math.min(1, closed * 1.8);
     S.eyelid.sy = 0.35 + 0.65 * closed;
 
-    const base = new DOMMatrix().translate(this.foot.x * this.res, this.foot.y * this.res).scale(this.k, this.k);
+    const base = new DOMMatrix().scale(this.k, this.k); // 발밑 기준
     this.computeWorld(base);
     // 진자 물리: 부모가 움직이면 늦게 따라오며 흔들림
     for (const name of ['back_hair', 'hat_front', 'lantern']) {
@@ -285,32 +328,32 @@ class RioActor extends LiveActor {
     this.glowBoost = Math.max(0, this.glowBoost - dt * 1.5);
   }
 
-  draw(ctx, t) {
+  draw(ctx, t, M, alpha) {
+    const fl = this.flash();
     for (const name of RIO_Z) {
       const img = this.images[name];
       const s = this.state[name];
       if (!img || s.alpha <= 0.001) continue;
       ctx.save();
-      ctx.setTransform(this.world[name]);
-      ctx.globalAlpha = s.alpha;
+      ctx.setTransform(M.multiply(this.world[name]));
       if (name === 'pupil') {
         ctx.beginPath();
         for (const e of EYES) ctx.ellipse(e.x - s.dx, e.y - s.dy, e.rx, e.ry, 0, 0, Math.PI * 2);
         ctx.clip();
       }
-      ctx.drawImage(img, 0, 0);
+      this.drawImg(ctx, img, s.alpha * alpha, fl);
       ctx.restore();
-      if (name === 'lantern') this.drawGlow(ctx, t);
+      if (name === 'lantern') this.drawGlow(ctx, t, M, alpha);
     }
   }
 
-  drawGlow(ctx, t) {
+  drawGlow(ctx, t, M, alpha) {
     const p = this.world.lantern.transformPoint(new DOMPoint(GLOW_AT.x, GLOW_AT.y));
     const r = GLOW_AT.r * RIO.lantern.scale * this.k * (1 + this.glowBoost * 0.8);
     const flicker = 0.08 * Math.sin(t * 13.7) * Math.sin(t * 5.3) + 0.1 * Math.sin(t * 2.1);
-    const a = Math.max(0, 0.8 * (0.7 + flicker) + this.glowBoost * 0.6);
+    const a = Math.max(0, 0.8 * (0.7 + flicker) + this.glowBoost * 0.6) * alpha;
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(M);
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
     g.addColorStop(0, `rgba(255,236,160,${0.55 * a})`);
@@ -328,17 +371,14 @@ class RioActor extends LiveActor {
 class MonsterActor extends LiveActor {
   constructor(scene, type, x, y, height) {
     const rig = MONSTER_RIGS[type];
-    const bodyW = (height * rig.w) / rig.h;
-    const glowW = rig.glow ? (height * rig.glow[2] * 3.2) / rig.h : 0;
-    const w = Math.ceil(Math.max(bodyW + 200, glowW + 40));
-    super(scene, x, y, height, w, height + (rig.glow ? 160 : 60), -1);
+    super(scene, x, y, height, -1);
     this.rig = rig;
     this.images = {};
     rig.parts.forEach((p) => { this.images[p.key] = imageOf(scene, 'monsters', p.key); });
     this.ok = !!this.images[rig.parts[0].key];
     this.state = {};
     rig.parts.forEach((p) => { this.state[p.key] = newState(); });
-    this.k = (height * this.res) / rig.h;
+    this.k = height / rig.h; // 그림 좌표 -> 게임 px
     this.world = {};
   }
 
@@ -348,15 +388,14 @@ class MonsterActor extends LiveActor {
     rig.move(t, 1, S);
     const pose = this.actionPose();
     const root = S[rig.parts[0].key];
-    const toImg = this.res / this.k;
+    const toImg = 1 / this.k;
     root.dx += pose.dx * toImg;
     root.dy += (pose.dy || 0) * toImg;
     root.rot += pose.rot;
     root.sy *= 1 - pose.sq;
     root.sx *= 1 + pose.sq * 0.6;
     const p0 = rig.parts[0].pivot;
-    const base = new DOMMatrix().translate(this.foot.x * this.res, this.foot.y * this.res)
-      .scale(this.k, this.k).translate(-p0[0], -p0[1]);
+    const base = new DOMMatrix().scale(this.k, this.k).translate(-p0[0], -p0[1]); // 발밑 기준
     for (const p of rig.parts) {
       const parent = p.parent ? this.world[p.parent] : base;
       const s = S[p.key];
@@ -369,7 +408,7 @@ class MonsterActor extends LiveActor {
           const ay = (vy - s.vel.y) / dt;
           s.vel.x += (vx - s.vel.x) * 0.5;
           s.vel.y += (vy - s.vel.y) * 0.5;
-          const g = p.spring / (this.k * this.res);
+          const g = p.spring / this.k;
           const accR = -60 * s.phi - 6 * s.vphi - ax * 0.02 * g;
           const accY = -60 * s.by - 6 * s.vby - ay * 0.03 * g;
           s.vphi += Math.max(-3000, Math.min(3000, accR)) * dt;
@@ -384,21 +423,22 @@ class MonsterActor extends LiveActor {
     }
   }
 
-  draw(ctx, t) {
+  draw(ctx, t, M, alpha) {
     const { rig } = this;
+    const fl = this.flash();
     for (const p of rig.parts) {
       const img = this.images[p.key];
       if (!img) continue;
-      ctx.setTransform(this.world[p.key]);
-      ctx.globalAlpha = this.state[p.key].alpha;
-      ctx.drawImage(img, 0, 0);
+      ctx.setTransform(M.multiply(this.world[p.key]));
+      this.drawImg(ctx, img, this.state[p.key].alpha * alpha, fl);
     }
     ctx.globalAlpha = 1;
     const root = rig.parts[0].key;
     if (rig.glow && this.images[root]) { // 도깨비불 빛 번짐
       const g0 = this.world[root].transformPoint(new DOMPoint(rig.glow[0], rig.glow[1]));
       const r = rig.glow[2] * this.k * (1 + 0.06 * Math.sin(t * 6.1)) * 1.6;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setTransform(M);
+      ctx.globalAlpha = alpha;
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(g0.x, g0.y, 0, g0.x, g0.y, r);
       g.addColorStop(0, 'rgba(255,220,120,0.35)');
@@ -409,6 +449,7 @@ class MonsterActor extends LiveActor {
       ctx.arc(g0.x, g0.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
     }
   }
 }
@@ -416,15 +457,15 @@ class MonsterActor extends LiveActor {
 // 그림이 다 없으면 null 을 돌려준다 (그때는 예전 픽셀 그림을 쓴다).
 export function createRio(scene, x, y, height) {
   const a = new RioActor(scene, x, y, height);
-  if (a.ok) return a;
-  a.destroy();
-  return null;
+  if (!a.ok) return null;
+  a.start();
+  return a;
 }
 
 export function createMonster(scene, type, x, y, height) {
   if (!MONSTER_RIGS[type]) return null;
   const a = new MonsterActor(scene, type, x, y, height);
-  if (a.ok) return a;
-  a.destroy();
-  return null;
+  if (!a.ok) return null;
+  a.start();
+  return a;
 }
