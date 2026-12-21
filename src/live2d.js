@@ -28,6 +28,25 @@ const GLOW_AT = { x: 195, y: 560, r: 520 };
 
 // ------------------------------------------------------------------ 몬스터 (monsters.html 과 같음)
 // 파츠는 같은 크기 캔버스라 0,0 에 겹친다. pivot 은 회전/늘림 기준, spring 은 늦게 따라 출렁임.
+// 한 장짜리 그림 몬스터용 움직임
+const MOTIONS = {
+  squat(t, m, p) { const s = Math.sin(t * 2.4); p.sx = 1 + 0.035 * s * m; p.sy = 1 - 0.04 * s * m; },
+  flutter(t, m, p) { p.dy = (-24 - 14 * Math.sin(t * 2.2)) * m; p.sx = 1 + 0.06 * Math.sin(t * 11) * m; p.rot = 3 * Math.sin(t * 1.7) * m; },
+  stand(t, m, p) { p.sy = 1 + 0.015 * Math.sin(t * 1.6) * m; p.rot = 1.2 * Math.sin(t * 0.9) * m; },
+  stomp(t, m, p) { p.rot = 3 * Math.sin(t * 2.4) * m; p.dy = -Math.abs(Math.sin(t * 2.4)) * 10 * m; },
+  float(t, m, p) { p.dy = (-30 - 18 * Math.sin(t * 1.5)) * m; p.rot = 2.5 * Math.sin(t * 1.1) * m; p.sy = 1 + 0.03 * Math.sin(t * 3.1) * m; },
+  sway(t, m, p) { p.rot = 1.6 * Math.sin(t * 0.8) * m; p.sy = 1 + 0.01 * Math.sin(t * 1.3) * m; },
+};
+
+function oneImage(type, w, h, motion, glow) {
+  const key = `${type}_full`;
+  return {
+    w, h, glow,
+    parts: [{ key, pivot: [w / 2, h - 6] }],
+    move(t, m, p) { MOTIONS[motion](t, m, p[key]); },
+  };
+}
+
 const MONSTER_RIGS = {
   slime: { w: 672, h: 715,
     parts: [
@@ -75,6 +94,14 @@ const MONSTER_RIGS = {
       p.turtle_head.dx = -4 * (Math.sin(t * 0.9) * 0.5 + 0.5) * m;
       p.turtle_head.dy = 2 * Math.sin(t * 1.4) * m;
     } },
+  // 2차 몬스터: 한 장짜리 그림 (tools/art/export_battle_monsters.py). 몸 전체를 움직이는 가벼운 리그.
+  toad: oneImage('toad', 660, 720, 'squat'),
+  moth: oneImage('moth', 765, 720, 'flutter'),
+  fox: oneImage('fox', 696, 720, 'stand'),
+  rootling: oneImage('rootling', 548, 720, 'stomp'),
+  shade: oneImage('shade', 585, 720, 'float', [290, 420, 260]),
+  oldtree: oneImage('oldtree', 551, 720, 'sway'),
+  heartkeeper: oneImage('heartkeeper', 599, 720, 'stand', [300, 380, 420]),
 };
 
 const texKey = (group, name) => `l2d_${group}_${name}`;

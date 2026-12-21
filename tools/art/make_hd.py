@@ -48,6 +48,23 @@ ASSETS = {
     'deco_fern': ('canva-map/deco_fern.png', 'sprite', 40),
     'deco_glowshroom': ('canva-map/deco_glowshroom.png', 'sprite', 34),
     'deco_log': ('canva-map/deco_log.png', 'sprite_w', 84),
+    # 안개 늪, 고목의 심장 (2차)
+    'swampground': ('canva-map/swampground.png', 'tile', 256, {'sat': 0.8, 'bright': 0.85}),
+    'swamptree': ('canva-map/swamptree.png', 'sprite', 140),
+    'heartground': ('canva-map/heartground.png', 'tile', 256, {'sat': 0.8, 'bright': 0.8}),
+    'hearttree': ('canva-map/hearttree.png', 'sprite', 150),
+    'enemy_toad': ('monsters-canva/toad.png', 'sprite', 46),
+    'enemy_moth': ('monsters-canva/moth.png', 'sprite', 50),
+    'enemy_rootling': ('monsters-canva/rootling.png', 'sprite', 54),
+    'enemy_shade': ('monsters-canva/shade.png', 'sprite', 60),
+    'map_fox': ('monsters-canva/fox.png', 'sprite', 84),
+    'map_oldtree': ('monsters-canva/oldtree.png', 'sprite', 112),
+    'map_heartkeeper': ('monsters-canva/heartkeeper.png', 'sprite', 84),
+    'signpost': ('canva-map/items/signpost.png', 'sprite', 64),
+    # 새 재료 아이콘 (Canva 200px 미리보기에서 흰 바탕을 지움)
+    **{k: (f'canva-map/items/{k}.png', 'sprite', 30) for k in
+       ['bane', 'crystal', 'wing', 'seed', 'sap', 'gloom', 'petal', 'berry', 'acorn', 'frost']},
+    **{k: ('canva-map/items/book.png', 'sprite', 30) for k in ['book_moss', 'book_mist', 'book_star', 'rbook_1', 'rbook_2']},
 }
 
 # UI (9-slice). 원화를 잘라 '모서리 장식이 corner 픽셀'이 되도록 줄인다. 게임에서 slice 값과 같아야 함 (src/ui.js UI_SLICES)
@@ -79,12 +96,18 @@ def sprite(img, size, by_width):
 
 
 def main():
+    import sys
     OUT.mkdir(parents=True, exist_ok=True)
+    only = set(sys.argv[1:])  # 키를 주면 그것만 다시 만든다
     for key, (src, kind, size, *opt) in ASSETS.items():
+        if only and key not in only:
+            continue
         img = Image.open(ROOT / 'art' / src)
         out = tileable(img, size * MAP, **(opt[0] if opt else {})) if kind == 'tile' else sprite(img, size, kind == 'sprite_w')
         out.save(OUT / f'{key}.webp', 'WEBP', quality=90, method=4)
         print(key, out.size)
+    if only:
+        return
     paths('yard_paths', 'path', YARD_PATHS)
     ui()
     icons()

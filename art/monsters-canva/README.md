@@ -27,3 +27,18 @@ simple shapes, three-quarter front view facing left".
 - 도깨비불: wisp_body, wisp_sparks (불꽃 조각, 따로 깜빡임) + 가산 합성 빛
 - 심술 버섯: shroom_stem, shroom_cap (갓, 스프링으로 흔들림)
 - 수문장 돌거북: turtle_body, turtle_head (머리가 따로 끄덕임)
+
+## 2차 몬스터 (안개 늪, 고목의 심장)
+
+전투에서는 한 장짜리 그림을 통째로 움직입니다 (`tools/art/export_battle_monsters.py` → `public/assets/live2d/monsters/<종류>_full.webp`).
+맵에서는 `tools/art/make_hd.py` 가 enemy_<종류> 또는 map_<종류> 로 줄여 씁니다.
+
+| 파일 | 몬스터 | Canva media id (배경 제거본 / 원본) |
+|---|---|---|
+| toad.png | 안개 두꺼비 | MAHeWMOwVNo / MAHeWHICDoU |
+| moth.png | 등불 나방 | MAHeWImiaUo / MAHeWCbqASU |
+| fox.png | 수문장 늪안개 여우 | MAHeWOd3uEU / MAHeWG6lF0U |
+| rootling.png | 뿌리 꼬마 | MAHeWBg_f4k / MAHeWPwNgNU |
+| shade.png | 등불 먹는 그림자 | MAHeWFjSRVw / MAHeWDVzTJA |
+| oldtree.png | 수문장 잠든 고목 | MAHeWI3tT5s / MAHeWCqf0Zs |
+| heartkeeper.png | 숲의 심장지기 | MAHeWM7HjTY / MAHeWPsD6IU |

@@ -34,3 +34,11 @@ white background, no ground, no text". 바닥은 "Seamless tileable top-down ...
 
 deco_flowers MAHeVoHXxkM, deco_bush MAHeVhnSb1E, deco_rocks MAHeViBXG1o, deco_grass MAHeVtOxQUI,
 deco_stump MAHeVrwliUI, deco_fern MAHeVgAGUj4, deco_glowshroom MAHeVs8USc4, deco_log MAHeVlz8cKg
+
+## 안개 늪, 고목의 심장, 새 재료 (2차)
+
+swampground MAHeWNS-9WM, swamptree MAHeWG_yOBE (원본 MAHeWHPw6fg), heartground MAHeWGTV0dU,
+hearttree MAHeWFy1UpU (원본 MAHeWGeaWKU).
+items/ 폴더 (200px 미리보기, 흰 바탕은 직접 지움): bane MAHeWJI0C-s, crystal MAHeWGfiQGY, wing MAHeWCmCYRA,
+seed MAHeWFi0DRw, sap MAHeWEFSjwQ, gloom MAHeWFQPJSM, petal MAHeWPOwvGo, berry MAHeWEFkKxw, acorn MAHeWOeiYXI,
+frost MAHeWGplN1U, book MAHeWA4-Plk (마법서·연금 노트 공용), signpost MAHeWDPyZ7o.

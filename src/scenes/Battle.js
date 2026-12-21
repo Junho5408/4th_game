@@ -13,7 +13,7 @@ const BG_FALLBACK = {
   heartground: ['mossground', 0xe0c090], hearttree: ['darktree', 0xf0c080],
 };
 const HEIGHTS = {
-  slime: 150, wisp: 200, shroom: 210, turtle: 250, toad: 190, moth: 210, fox: 280, rootling: 220, shade: 240, oldtree: 330, heartkeeper: 340,
+  slime: 150, wisp: 200, shroom: 210, turtle: 250, toad: 190, moth: 210, fox: 270, rootling: 220, shade: 240, oldtree: 300, heartkeeper: 300,
 };
 
 // 상성 배율: 이기면 1.5, 지면 0.7
