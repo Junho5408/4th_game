@@ -26,6 +26,10 @@ export class BagScene extends Phaser.Scene {
     this.root = mount(this, 'bag-root');
     this.nav = keyNav(this, this.root, { back: () => this.back(), columns: 2 });
     this.render('');
+    // 필드에서 I 로 열었으면 I 로 닫을 수도 있다
+    const onKey = (e) => { if (e.code === 'KeyI' && !e.repeat && this.from === 'World') this.back(); };
+    window.addEventListener('keydown', onKey);
+    this.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
   }
 
   render(msg, bad = false) {
@@ -65,6 +69,9 @@ export class BagScene extends Phaser.Scene {
       h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '18px' } },
         pager,
         h('div', { class: `msg ${bad ? 'bad' : ''}`, style: { flex: 1 } }, msg || ''),
+        msg ? null : h('div', { class: 'keys' },
+          ids.length ? [h('span', {}, h('kbd', {}, '방향키'), '고르기'), h('span', {}, h('kbd', {}, 'Space'), '쓰기')] : null,
+          h('span', {}, h('kbd', {}, 'Esc'), this.from === 'World' ? h('kbd', {}, 'I') : null, '닫기')),
         h('div', { class: 'spacer' }),
         btn('돌아가기', () => this.back(), { iconName: 'back', key: 'back' })));
     this.root.replaceChildren(h('div', { class: 'veil' }), p);

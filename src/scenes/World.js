@@ -15,6 +15,11 @@ import { tellStory, pendingStory } from './Story.js';
 const MUSIC = { yard: 'yard', hill: 'yard', lake: 'yard', moss: 'forest', ruins: 'forest', swamp: 'forest', cave: 'cave', shrine: 'cave', heart: 'cave', hollow: 'cave' };
 const SPEED = 175;
 const TALK_RANGE = 56;
+// 카메라를 조금 위로 두어(논리 px) 위쪽 표시줄이 오두막과 앞길을 덜 가리게 한다
+const LOOK_UP = 46;
+// 몬스터와 닿는 범위: 발밑끼리 잰 타원. 어느 쪽에서 다가가도 똑같이 닿는다
+const TOUCH = { x: 16, w: 0.35, y: 26 };
+const POUNCE = 2.5; // 닿는 범위의 몇 배 안이면 Space 로 먼저 덤빌 수 있는지
 // 구역 그림이 아직 없을 때: 이끼 골짜기 그림에 색을 입혀 쓴다
 const LOOK_FALLBACK = {
   swampground: ['mossground', 0x9fb4c4], swamptree: ['darktree', 0x8fa0b8],
@@ -158,7 +163,7 @@ export class WorldScene extends Phaser.Scene {
     this.ambience(zone);
     if (map.dark) this.buildDarkness(map.dark);
 
-    this.cameras.main.setBounds(0, 0, map.w, map.h).startFollow(this.player, true, 0.15, 0.15);
+    this.cameras.main.setBounds(0, 0, map.w, map.h).startFollow(this.player, true, 0.15, 0.15, 0, LOOK_UP);
 
     this.keys = this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,E');
     this.keys.SPACE.on('down', () => this.interact());
@@ -820,7 +825,7 @@ export class WorldScene extends Phaser.Scene {
     // 앞뒤 순서는 '발밑 높이'로 정한다 (가운데 높이로 하면 집이나 나무 앞에 서 있어도 뒤로 숨는다)
     this.monsters.forEach((m) => {
       if (!m.sprite.active) return;
-      const mf = m.sprite.y + m.sprite.displayHeight * 0.45;
+      const mf = this.monsterFoot(m);
       m.sprite.setDepth(mf);
       if (m.shadow) m.shadow.setPosition(m.sprite.x, mf);
     });
@@ -828,7 +833,7 @@ export class WorldScene extends Phaser.Scene {
 
     for (const m of this.monsters) {
       if (this.time.now < (this.graceUntil || 0)) break;
-      if (m.sprite.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, m.sprite.x, m.sprite.y) < 30) {
+      if (m.sprite.active && this.monsterGap(m) < 1) {
         this.startBattle(m.type, m.key);
         return;
       }
@@ -838,13 +843,35 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.emit('prompt', near ? near.label : '');
   }
 
+  monsterFoot(m) { return m.sprite.y + m.sprite.displayHeight * 0.45; }
+
+  // 몬스터까지의 거리. 1 보다 작으면 닿은 것
+  monsterGap(m) {
+    const dx = (this.player.x - m.sprite.x) / (TOUCH.x + m.sprite.displayWidth * TOUCH.w);
+    const dy = (this.player.y + this.footOffset() - this.monsterFoot(m)) / TOUCH.y;
+    return Math.hypot(dx, dy);
+  }
+
+  // 말을 걸거나 덤빌 수 있는 가장 가까운 것
   nearest() {
     let best = null;
     let bestD = TALK_RANGE;
+    const { x, y } = this.player;
+    const foot = y + this.footOffset();
     for (const it of this.interactables) {
       if (it.disabled) continue;
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y);
+      // 몸과 발밑 중 가까운 쪽으로 잰다 (수문장처럼 길을 막은 것에 위쪽에서 다가가도 닿게)
+      const d = Math.min(Math.hypot(x - it.x, y - it.y), Math.hypot(x - it.x, foot - it.y));
       if (d < bestD) { best = it; bestD = d; }
+    }
+    if (best || this.time.now < (this.graceUntil || 0)) return best;
+    let gap = POUNCE;
+    for (const m of this.monsters) {
+      const g = m.sprite.active ? this.monsterGap(m) : Infinity;
+      if (g < gap) {
+        gap = g;
+        best = { label: `${MONSTERS[m.type].name}에게 먼저 덤비기`, act: () => this.startBattle(m.type, m.key, true) };
+      }
     }
     return best;
   }
@@ -900,14 +927,15 @@ export class WorldScene extends Phaser.Scene {
     this.scene.launch(key, data);
   }
 
-  startBattle(type, key) {
+  // first: 먼저 덤벼서 첫 차례를 얻는다
+  startBattle(type, key, first = false) {
     this.player.setVelocity(0, 0);
     this.registry.set('returnAt', { x: this.player.x, y: this.player.y + this.footOffset() });
     this.game.events.emit('prompt', '');
     // 수문장과는 처음 만날 때 이야기를 나눈다
     tellStory(this, type, () => {
       this.scene.pause();
-      this.scene.launch('Battle', { type, key });
+      this.scene.launch('Battle', { type, key, first });
     });
   }
 }

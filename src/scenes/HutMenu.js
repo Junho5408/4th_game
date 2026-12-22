@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  STATS, DAY_LIMIT, SPIRITS, MONSTERS, SEASON_TRIALS, BOND_MAX, TRAIN_AP, ALCHEMY_AP,
+  STATS, DAY_LIMIT, SPIRITS, MONSTERS, SEASON_TRIALS, BOND_MAX, TRAIN_AP, ALCHEMY_AP, ALIGN_SPELL_AT,
 } from '../data.js';
 import {
   mount, h, icon, panelEl, actRow, apCost, keyNav,
@@ -31,7 +31,8 @@ export class HutMenuScene extends Phaser.Scene {
     const s = this.state;
     const ids = Object.keys(SPIRITS).filter((id) => s.recruited[id]);
     const rows = [];
-    const row = (o) => rows.push(actRow(o));
+    // 정령이 생기면 줄이 늘어나므로 낮은 줄로 바꿔 판 안에 다 들어오게 한다
+    const row = (o) => rows.push(actRow({ ...o, cls: `${o.cls || ''} ${ids.length ? 'compact' : ''}` }));
     row({ iconName: 'wand', title: '수련하기', desc: '스탯을 올려요', cost: apCost(TRAIN_AP), disabled: s.ap < TRAIN_AP, onClick: () => this.open('Training') });
     row({ iconName: 'pot', title: '연금하기', desc: '재료를 끓여 약과 도구를 만들어요', cost: apCost(ALCHEMY_AP), disabled: s.ap < ALCHEMY_AP, onClick: () => this.open('Alchemy') });
     row({ iconName: 'bag', title: '가방', desc: '먹기, 마시기, 마법서 읽기', onClick: () => this.open('Bag', { from: 'HutMenu' }) });
@@ -73,7 +74,7 @@ export class HutMenuScene extends Phaser.Scene {
         h('span', {}, h('kbd', {}, '↑↓'), '고르기'), h('span', {}, h('kbd', {}, 'Space'), '하기'), h('span', {}, h('kbd', {}, 'Esc'), '나가기')),
       h('button', { class: 'btn ghost small nav', 'data-key': 'exit', type: 'button', style: { position: 'absolute', right: '18px', bottom: '10px' }, onclick: () => this.close() },
         icon('back'), h('span', {}, '밖으로 나가기')));
-    const right = panelEl({ x: 494, y: 110, w: 426, hgt: 510, title: '리오', iconName: 'spark' }, this.sheet(ids));
+    const right = panelEl({ x: 494, y: 110, w: 426, hgt: 510, title: '리오', iconName: 'spark', cls: 'hut-sheet' }, this.sheet(ids));
     this.root.replaceChildren(h('div', { class: 'veil' }), left, right);
     this.nav.refresh();
     this.game.events.emit('state-changed');
@@ -82,7 +83,7 @@ export class HutMenuScene extends Phaser.Scene {
   // 오른쪽 상태 시트: 초상화, 스탯 막대, 다음 목표, 수문장 표식, 동료 정령
   sheet(ids) {
     const s = this.state;
-    const stats = Object.entries(STATS).map(([k, v]) => h('div', { class: 'stat', title: v.desc },
+    const stats = Object.entries(STATS).map(([k, v]) => h('div', { class: 'stat', 'data-tip': v.desc },
       h('div', { class: 'row' }, h('span', {}, v.name), h('b', {}, `${s.stats[k]}`)),
       h('div', { class: 'meter' }, h('i', { style: { width: `${Math.min(100, (100 * s.stats[k]) / STAT_FULL)}%` } }))));
 
@@ -101,7 +102,9 @@ export class HutMenuScene extends Phaser.Scene {
         h('div', { class: 'gnote' }, `스탯 합계 ${s.statTotal} · 빛 ${s.light} · 그늘 ${s.shadow}`));
     }
 
-    const guards = h('div', { class: 'guards' }, GUARDS.map((g) => h('div', { class: `guard ${s.guardians[g] ? 'won' : ''}` },
+    const guards = h('div', { class: 'guards' }, GUARDS.map((g) => h('div', {
+      class: `guard ${s.guardians[g] ? 'won' : ''}`, 'data-tip': s.guardians[g] ? '이긴 수문장이에요.' : '아직 이기지 못한 수문장이에요. 이기면 더 깊은 길이 열리고 수련 한계가 올라요.',
+    },
       h('div', { class: 'seal' }, icon('seal')), MONSTERS[g].name.replace('수문장 ', ''))));
 
     const spirits = ids.length
@@ -120,13 +123,13 @@ export class HutMenuScene extends Phaser.Scene {
       h('div', { class: 'sheet-head' },
         h('div', { class: 'portrait' }, h('img', { src: 'assets/ui/rio_portrait.webp', alt: '' })),
         h('div', {},
-          h('div', { class: 'name' }, '리오'),
+          h('div', { class: 'name' }, '리오',
+            h('span', { class: 'chipc', 'data-tip': '마을에서 물건을 사고팔 때 쓰는 돈이에요.' }, icon('coin', 'tiny'), `${s.coin}냥`)),
           h('div', { class: 'title-line' }, `견습 마녀 · ${s.day}일째 · ${s.season.name}`),
           h('div', { class: 'chips' },
-            h('span', { class: 'chipc' }, icon('coin', 'tiny'), `${s.coin}냥`),
-            h('span', { class: 'chipc' }, icon('lantern', 'tiny'), `등불 ${s.lampAtk}`),
-            h('span', { class: 'chipc' }, `빛 ${s.light} · 그늘 ${s.shadow}`),
-            h('span', { class: 'chipc' }, `의뢰 ${s.questsDone}`)))),
+            h('span', { class: 'chipc', 'data-tip': '등불의 힘이에요. 높을수록 등불 치기와 마법이 세져요. 등불 부품을 만들거나 계절 시험을 통과하면 올라요.' }, icon('lantern', 'tiny'), `등불 ${s.lampAtk}`),
+            h('span', { class: 'chipc', 'data-tip': `리오의 성향이에요. 일지, 의뢰, 정령에게 준 공물, 여우의 제안에 따라 쌓여요. 한쪽이 ${ALIGN_SPELL_AT}이 되면 새 마법을 깨닫고, 엔딩에도 영향을 줘요.` }, `빛 ${s.light} · 그늘 ${s.shadow}`),
+            h('span', { class: 'chipc', 'data-tip': '지금까지 끝낸 마을 의뢰 수예요. 의뢰를 끝내면 수련 한계도 조금씩 올라요.' }, `의뢰 ${s.questsDone}`)))),
       h('div', { class: 'rule' }),
       h('div', { class: 'stats' }, stats),
       h('div', { class: 'rule' }),

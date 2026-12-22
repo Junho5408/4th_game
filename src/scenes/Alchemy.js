@@ -25,8 +25,34 @@ export class AlchemyScene extends Phaser.Scene {
     this.message = '';
     this.bad = false;
     this.root = mount(this, 'alchemy-root');
-    this.nav = keyNav(this, this.root, { back: () => this.back() });
+    // 방향키로 레시피를 고르면 바로 오른쪽에 나온다. → 는 불 세기로, ← 는 고른 레시피로 돌아간다
+    this.nav = keyNav(this, this.root, {
+      back: () => this.back(),
+      jump: (el, k) => {
+        const key = el.dataset.key || '';
+        if (key.startsWith('r-') && k === 'ArrowRight') return this.root.querySelector('.alch-right .nav:not(.disabled)')?.dataset.key;
+        if (this.mode === 'recipes' && this.pick && ((key === 'heat-0' && k === 'ArrowLeft') || (key.startsWith('heat-') && k === 'ArrowUp'))) return `r-${this.pick.out}`;
+        return null;
+      },
+      onArrow: (el) => { if ((el.dataset.key || '').startsWith('r-')) this.choose(el.dataset.key.slice(2)); },
+    });
+    // 처음에는 지금 만들 수 있는 레시피를 골라 둔다
+    const known = this.known();
+    this.pick = known.find((r) => this.state.canCraft(r)) || known[0] || null;
+    if (this.pick) {
+      this.page = Math.floor(known.indexOf(this.pick) / PAGE);
+      this.nav.lastKey = `r-${this.pick.out}`;
+    }
     this.render();
+  }
+
+  known() { return RECIPES.filter((r) => this.state.knows(r.out)); }
+
+  // 레시피 고르기: 목록의 표시와 오른쪽 상세 정보만 함께 바꾼다
+  choose(out) {
+    this.pick = RECIPES.find((r) => r.out === out);
+    this.root.querySelectorAll('.alch-left .act').forEach((el) => el.classList.toggle('picked', el.dataset.key === `r-${out}`));
+    this.root.querySelector('.alch-right').replaceChildren(...[this.recipeDetail()].flat().filter(Boolean));
   }
 
   render() {
@@ -49,6 +75,10 @@ export class AlchemyScene extends Phaser.Scene {
       body,
       h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '18px' } },
         h('div', { class: `msg ${this.bad ? 'bad' : ''}`, style: { flex: 1 } }, this.message || ''),
+        this.message ? null : h('div', { class: 'keys' },
+          h('span', {}, h('kbd', {}, '방향키'), '고르기'),
+          this.mode === 'recipes' ? h('span', {}, h('kbd', {}, '→'), '불 세기로') : null,
+          h('span', {}, h('kbd', {}, 'Space'), this.mode === 'recipes' ? '끓이기' : '넣기 · 끓이기'), h('span', {}, h('kbd', {}, 'Esc'), '돌아가기')),
         h('div', { class: 'spacer' }),
         btn('돌아가기', () => this.back(), { iconName: 'back', key: 'back' })));
     this.root.replaceChildren(h('div', { class: 'veil' }), p);
@@ -73,10 +103,9 @@ export class AlchemyScene extends Phaser.Scene {
 
   renderRecipes() {
     const s = this.state;
-    const known = RECIPES.filter((r) => s.knows(r.out));
+    const known = this.known();
     const pages = Math.max(1, Math.ceil(known.length / PAGE));
     this.page = Math.min(this.page, pages - 1);
-    if (!this.pick && known.length) this.pick = known.find((r) => s.canCraft(r)) || known[0];
     const list = known.slice(this.page * PAGE, this.page * PAGE + PAGE).map((r) => {
       const out = ITEMS[r.out];
       const ok = s.canCraft(r);
@@ -84,7 +113,7 @@ export class AlchemyScene extends Phaser.Scene {
         art: itemArt(r.out), title: out.name, desc: out.desc || '', key: `r-${r.out}`,
         cls: `compact ${this.pick === r ? 'picked' : ''} ${ok ? '' : 'faded'}`,
         cost: !s.dosesLeft(r.out) ? h('span', { class: 'dimtext', style: { fontSize: '12px' } }, '지금은 한계') : ok ? h('span', { class: 'chipc ok' }, '만들 수 있음') : h('span', { class: 'dimtext', style: { fontSize: '12px' } }, '재료 부족'),
-        onClick: () => { this.pick = r; this.message = ''; this.render(); },
+        onClick: () => this.choose(r.out),
       });
     });
     const pager = pages > 1 ? h('div', { class: 'pager', style: { marginTop: '8px' } },
@@ -92,28 +121,31 @@ export class AlchemyScene extends Phaser.Scene {
       `${this.page + 1} / ${pages}`,
       btn('', () => { this.page = (this.page + 1) % pages; this.render(); }, { cls: 'small icon-only ghost', iconName: 'next', key: 'next' })) : null;
 
-    let detail = h('div', { class: 'muted' }, '레시피를 골라 주세요.');
-    if (this.pick) {
-      const r = this.pick;
-      const out = ITEMS[r.out];
-      const ok = s.canCraft(r) && s.ap >= ALCHEMY_AP;
-      const heatKnown = s.heatKnown[r.out] != null ? r.heat : null;
-      detail = [
-        h('div', { class: 'brew-head' }, itemArt(r.out, 'big'), h('div', {}, h('div', { class: 'name' }, out.name), h('div', { class: 'muted' }, out.desc || ''))),
-        out.max ? h('div', { class: 'note', style: { marginTop: '8px' } },
-          `효과를 본 횟수 ${s.doses[r.out] || 0}/${s.doseMax(r.out)}${s.dosesLeft(r.out) ? '' : ' · 수문장을 이기면 늘어날 수 있어요'}`) : null,
-        h('div', { class: 'rule' }),
-        h('div', { class: 'head' }, '재료'),
-        h('div', { class: 'chips' }, this.needChips(r.need)),
-        h('div', { class: 'head', style: { marginTop: '16px' } }, '불 세기'),
-        h('div', { class: 'muted', style: { fontSize: '13px', marginBottom: '8px' } },
-          heatKnown != null ? `맞는 불은 ${HEATS[r.heat]}이에요. 품질이 좋아져요.` : '맞는 불을 찾으면 품질이 좋아져요.'),
-        this.heatButtons((i) => this.brew(r, i), ok, heatKnown),
-      ];
-    }
     return h('div', { class: 'alch' },
       h('div', { class: 'alch-left' }, h('div', { class: 'list' }, list), pager),
-      h('div', { class: 'alch-right' }, detail));
+      h('div', { class: 'alch-right' }, this.recipeDetail()));
+  }
+
+  // 오른쪽: 고른 레시피의 재료와 불 세기
+  recipeDetail() {
+    const s = this.state;
+    const r = this.pick;
+    if (!r) return h('div', { class: 'muted' }, '레시피를 골라 주세요.');
+    const out = ITEMS[r.out];
+    const ok = s.canCraft(r) && s.ap >= ALCHEMY_AP;
+    const heatKnown = s.heatKnown[r.out] != null ? r.heat : null;
+    return [
+      h('div', { class: 'brew-head' }, itemArt(r.out, 'big'), h('div', {}, h('div', { class: 'name' }, out.name), h('div', { class: 'muted' }, out.desc || ''))),
+      out.max ? h('div', { class: 'note', style: { marginTop: '8px' } },
+        `효과를 본 횟수 ${s.doses[r.out] || 0}/${s.doseMax(r.out)}${s.dosesLeft(r.out) ? '' : ' · 수문장을 이기면 늘어날 수 있어요'}`) : null,
+      h('div', { class: 'rule' }),
+      h('div', { class: 'head' }, '재료'),
+      h('div', { class: 'chips' }, this.needChips(r.need)),
+      h('div', { class: 'head', style: { marginTop: '16px' } }, '불 세기'),
+      h('div', { class: 'muted', style: { fontSize: '13px', marginBottom: '8px' } },
+        heatKnown != null ? `맞는 불은 ${HEATS[r.heat]}이에요. 품질이 좋아져요.` : '맞는 불을 찾으면 품질이 좋아져요.'),
+      this.heatButtons((i) => this.brew(r, i), ok, heatKnown),
+    ];
   }
 
   renderExperiment() {

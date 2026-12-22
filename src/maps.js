@@ -41,7 +41,7 @@ export const MAPS = {
       { to: 'lake', at: [1040, 1480], spawn: [1040, 1400], art: 'gate' },
     ],
     village: [110, 800],
-    lamp: [1130, 690],
+    lamp: [1104, 664],
     start: [1000, 600],
     hut: [1000, 540],
     gather: [
@@ -53,7 +53,7 @@ export const MAPS = {
     ],
     spawns: [{ type: 'slime', x: 955, y: 1180 }, { type: 'slime', x: 1700, y: 900 }, { type: 'slime', x: 560, y: 320 }],
     props: [
-      ['scarecrow', 440, 1090], ['well', 760, 640], ['fence', 330, 950], ['fence', 395, 925], ['fence', 560, 960],
+      ['scarecrow', 410, 1102], ['well', 760, 640], ['fence', 330, 950], ['fence', 395, 925], ['fence', 523, 923],
       ['reeds', 1400, 1190], ['reeds', 1770, 1160], ['reeds', 1690, 1060], ['lilypad', 1540, 1110, 'water'], ['lilypad', 1650, 1160, 'water'],
       ['deco_log', 1600, 440],
     ],
@@ -156,7 +156,7 @@ export const MAPS = {
       { to: 'ruins', at: [1155, 120], spawn: [1145, 210], art: 'gate' },
       { to: 'cave', at: [1448, 1780], spawn: [1455, 1690], art: 'cavegate' },
     ],
-    lamp: [1380, 860],
+    lamp: [1375, 849],
     gather: [
       { item: 'moss', x: 340, y: 340 }, { item: 'moss', x: 900, y: 460 }, { item: 'moss', x: 1900, y: 1290 },
       { item: 'mushroom', x: 780, y: 1390 }, { item: 'mushroom', x: 1300, y: 310 },
@@ -164,7 +164,7 @@ export const MAPS = {
       { item: 'book_moss', x: 380, y: 1450, once: true }, { item: 'mushroom', x: 1780, y: 1420 }, { item: 'moss', x: 280, y: 1560 },
     ],
     spawns: [{ type: 'wisp', x: 800, y: 580 }, { type: 'shroom', x: 1240, y: 960 }, { type: 'wisp', x: 1760, y: 1290 }, { type: 'shroom', x: 900, y: 1270 }, { type: 'wisp', x: 1960, y: 470 }],
-    props: [['bigshroom', 880, 1180], ['bigshroom', 930, 1220], ['bigshroom', 1210, 280], ['bigshroom', 1950, 1220], ['owl', 460, 850], ['rootarch', 700, 690], ['bigshroom', 260, 1450]],
+    props: [['bigshroom', 880, 1180], ['bigshroom', 930, 1220], ['bigshroom', 1227, 263], ['bigshroom', 1950, 1220], ['owl', 501, 867], ['rootarch', 700, 690], ['bigshroom', 260, 1450]],
     decor: 'forest',
   },
 
@@ -325,7 +325,7 @@ export const MAPS = {
       { item: 'crystal', x: 860, y: 1360 }, { item: 'book_star', x: 2010, y: 390, once: true }, { item: 'sap', x: 1250, y: 105 },
     ],
     spawns: [{ type: 'rootling', x: 690, y: 960 }, { type: 'shade', x: 1640, y: 560 }, { type: 'beetle', x: 2110, y: 960 }, { type: 'shade', x: 640, y: 1570 }, { type: 'rootling', x: 1880, y: 1420 }],
-    props: [['elder', 1250, 1010], ['rootarch', 1250, 1390], ['owl', 480, 480], ['bigshroom', 1900, 350], ['bigshroom', 2060, 460], ['crystals', 1890, 1580]],
+    props: [['elder', 1250, 1010], ['rootarch', 1250, 1390], ['owl', 462, 472], ['bigshroom', 1909, 328], ['bigshroom', 2060, 460], ['crystals', 1931, 1597]],
     decor: 'heart',
   },
 
