@@ -3,26 +3,95 @@ import { enemyTexture, artScale } from '../sprites.js';
 import { MAP_ZOOM } from '../view.js';
 import { WALK_RIG } from '../walkRig.js';
 import {
-  GATHER, SPAWNS, MONSTERS, ITEMS, GATHER_AP, TRAVEL_AP, ZONES, SPIRITS, HEART_KEEPER_AT, VILLAGE_AP,
+  MONSTERS, ITEMS, GATHER_AP, ZONES, SPIRITS,
 } from '../data.js';
+import { MAPS, GATHER, SPAWNS, arrival } from '../maps.js';
+import { terrainOf } from '../terrain.js';
+import { drawTerrain } from '../ground.js';
 
-const W = 1600;
-const H = 1200;
-const SPEED = 150;
+const SPEED = 175;
 const TALK_RANGE = 56;
-// 앞뜰 흙길 (왼쪽, 위, 오른쪽, 아래). 고화질 길 그림 yard_paths 는 tools/art/make_hd.py 가 같은 모양으로 만든다.
-const YARD_PATHS = [[766, 320, 834, 630], [766, 566, 1560, 634]];
-const YARD_PATHS_AT = { x: 742, y: 296 };
-// 새 구역 그림이 아직 없을 때: 이끼 골짜기 그림에 색을 입혀 쓴다
+// 구역 그림이 아직 없을 때: 이끼 골짜기 그림에 색을 입혀 쓴다
 const LOOK_FALLBACK = {
   swampground: ['mossground', 0x9fb4c4], swamptree: ['darktree', 0x8fa0b8],
   heartground: ['mossground', 0xe0c090], hearttree: ['darktree', 0xf0c080],
 };
-const SPIRITS_AT = Object.fromEntries(Object.values(SPIRITS).map((sp) => [sp.zone, { x: sp.x, y: sp.y }]));
-const WEST_GATE = { x: 80, y: 632 };
-const EAST_GATE = { x: 1520, y: 632 };
+// 길을 막는 소품 (나머지는 지나갈 수 있다): 발밑 너비 비율
+const SOLID = {
+  scarecrow: 0.2, well: 0.8, fence: 0.9, pillar: 0.6, ruinwall: 0.8, owl: 0.7, shrine: 0.75, crystals: 0.7,
+  stalagmite: 0.7, bigshroom: 0.25, deco_log: 0.7, elder: 0.34,
+};
+// 전용 그림이 없는 재료를 맵에서 대신 보여 줄 그림: [그림, 배율]
+const NODE_ART = { stone: ['deco_rocks', 0.9], jelly: ['enemy_slime', 0.6] };
+// 구역 분위기. fly: 떠다니는 것, vignette: 가장자리 어둡기, sat/bright: 색감
+const MOODS = {
+  yard: { fly: 'petal', vignette: [0.95, 0.25], sat: 0.05 },
+  hill: { fly: 'petal', vignette: [0.95, 0.2], sat: 0.12 },
+  lake: { fly: 'light', colors: [0xcfe8ff, 0xffffff, 0x9fd8ff], vignette: [0.9, 0.35], bright: 0.94 },
+  moss: { fly: 'light', colors: [0xd8ff7a, 0xfff1a0, 0x9dffd8], vignette: [0.85, 0.45], bright: 0.92 },
+  ruins: { fly: 'light', colors: [0xfff1a0, 0xffe0b0, 0xd8ff7a], vignette: [0.9, 0.35], bright: 0.98 },
+  cave: { fly: 'light', colors: [0x9fdcff, 0xbfe4ff, 0xc8b8ff], vignette: [0.85, 0.4] },
+  swamp: { fly: 'fog', vignette: [0.8, 0.5], sat: -0.2, bright: 0.92 },
+  shrine: { fly: 'fog', vignette: [0.85, 0.4], sat: -0.05, bright: 0.98 },
+  heart: { fly: 'light', colors: [0xffd27a, 0xffb347, 0xfff1a0], vignette: [0.8, 0.5], bright: 0.9 },
+  hollow: { fly: 'light', colors: [0xffd27a, 0xffb347, 0xe0a0ff], vignette: [0.85, 0.4] },
+};
+// 바닥 장식. n: 땅 넓이 100만 px² 당 개수, wild: 막힌 숲 쪽에 심는 덤불
+const DECOR = {
+  meadow: {
+    wild: ['deco_bush', 'deco_bush', 'deco_fern', 'deco_rocks'],
+    list: [
+      { key: 'deco_rocks', n: 4, solid: true, gap: 70 }, { key: 'deco_stump', n: 4, solid: true, gap: 70 },
+      { key: 'deco_flowers', n: 34, gap: 34, sway: 2 }, { key: 'deco_grass', n: 44, gap: 26, sway: 4 },
+    ],
+  },
+  flowers: {
+    wild: ['deco_bush', 'deco_flowers', 'deco_bush', 'deco_rocks'],
+    list: [
+      { key: 'deco_rocks', n: 4, solid: true, gap: 70 }, { key: 'deco_flowers', n: 110, gap: 30, sway: 2 }, { key: 'deco_grass', n: 40, gap: 26, sway: 4 },
+    ],
+  },
+  forest: {
+    wild: ['deco_fern', 'deco_bush', 'deco_fern', 'deco_rocks', 'deco_glowshroom'],
+    list: [
+      { key: 'deco_stump', n: 4, solid: true, gap: 110 }, { key: 'deco_glowshroom', n: 14, gap: 60, glow: 0x6ff0ff },
+      { key: 'deco_fern', n: 40, gap: 40, sway: 2.5 }, { key: 'deco_grass', n: 30, gap: 30, sway: 4 },
+    ],
+  },
+  ruins: {
+    wild: ['ruinwall', 'deco_bush', 'deco_rocks', 'deco_fern', 'pillar'],
+    list: [
+      { key: 'deco_rocks', n: 9, solid: true, gap: 90 }, { key: 'deco_fern', n: 14, gap: 60, sway: 2 }, { key: 'deco_grass', n: 26, gap: 36, sway: 4 },
+    ],
+  },
+  cave: {
+    wild: [],
+    list: [
+      { key: 'deco_rocks', n: 12, solid: true, gap: 90 }, { key: 'deco_glowshroom', n: 20, gap: 60, glow: 0x6ff0ff }, { key: 'crystals', n: 5, solid: true, gap: 160, glow: 0x8fd0ff },
+    ],
+  },
+  swamp: {
+    wild: [],
+    list: [
+      { key: 'deco_log', n: 5, solid: true, gap: 110 }, { key: 'deco_glowshroom', n: 16, gap: 60, glow: 0xbfa6ff },
+      { key: 'deco_grass', n: 90, gap: 26, sway: 5 }, { key: 'deco_fern', n: 24, gap: 40, sway: 2.5 },
+    ],
+  },
+  heart: {
+    wild: ['deco_fern', 'deco_glowshroom', 'deco_rocks', 'deco_stump'],
+    list: [
+      { key: 'deco_stump', n: 4, solid: true, gap: 110 }, { key: 'deco_glowshroom', n: 18, gap: 50, glow: 0xffc46b }, { key: 'deco_fern', n: 30, gap: 40, sway: 2 },
+    ],
+  },
+  hollow: {
+    wild: [],
+    list: [
+      { key: 'deco_stump', n: 6, solid: true, gap: 110 }, { key: 'deco_glowshroom', n: 34, gap: 50, glow: 0xffc46b }, { key: 'deco_fern', n: 26, gap: 40, sway: 2 },
+    ],
+  },
+};
 
-// 탑뷰로 걸어 다니는 필드. state.zone 에 따라 '오두막 앞뜰'(yard) 또는 '이끼 골짜기'(moss)를 그린다.
+// 탑뷰로 걸어 다니는 필드. state.zone 의 지도(maps.js)를 그린다.
 export class WorldScene extends Phaser.Scene {
   constructor() { super('World'); }
 
@@ -30,23 +99,44 @@ export class WorldScene extends Phaser.Scene {
 
   create() {
     const zone = this.state.zone;
+    const map = MAPS[zone];
+    this.map = map;
+    this.terrain = terrainOf(zone);
+    this.state.visited[zone] = true;
     this.viewZoom = MAP_ZOOM; // 카메라를 더 가까이 (view.js 플러그인이 적용)
-    this.shadows = [];
-    this.physics.world.setBounds(0, 0, W, H);
-    this.drawGround(zone);
+    this.culled = [];
+    this.layers = []; // 오려 붙인 땅 그림 (ground.js)
+    this.nextCull = 0;
+    this.tall = [];
+    this.treeSpots = [];
+    this.partnerOrb = null;
+    this.walker = null;
+    this.darkness = null;
+    this.playerGlow = null;
+    this.warping = false;
+    this.physics.world.setBounds(0, 0, map.w, map.h);
+    drawTerrain(this, this.terrain, this.look(ZONES[zone].ground));
 
     this.solids = this.physics.add.staticGroup();
     this.interactables = [];
     this.monsters = [];
 
+    this.buildProps(map);
     if (zone === 'yard') this.buildYard();
-    else this.buildForest(zone);
-    this.buildGates(zone);
+    this.buildExits(zone);
+    this.buildLamp(zone);
+    this.buildWarps(map);
+    if (map.keeper) this.buildHeartKeeper(map.keeper);
     this.buildSpirit(zone);
     this.buildGatherNodes(zone);
     this.buildMonsters(zone);
+    this.fillWalls(zone);
+    this.decorate(zone);
 
-    const spawn = this.registry.get('spawnAt') || (zone === 'yard' ? { x: 800, y: 440 } : { x: 160, y: 600 });
+    // spawnAt: { x, y } 는 발밑 자리. 막힌 곳이면 가까운 땅으로 옮긴다
+    const want = this.registry.get('spawnAt') || (map.start ? { x: map.start[0], y: map.start[1] } : arrival(zone));
+    const spawn = this.terrain.nearest(want.x, want.y);
+    spawn.y -= 30;
     this.registry.set('spawnAt', null);
     this.player = this.physics.add.sprite(spawn.x, spawn.y, 'witch').setScale(artScale('witch')).setDepth(spawn.y);
     // 충돌 상자는 발밑만 (그림 크기 비율로 잡아 고화질/도트 그림 모두 맞게)
@@ -59,9 +149,11 @@ export class WorldScene extends Phaser.Scene {
     this.buildWalker();
     this.buildPartner();
     this.nextDust = 0;
+    this.graceUntil = this.time.now + 1500; // 막 도착했을 때 바로 전투가 붙지 않게
     this.ambience(zone);
+    if (map.dark) this.buildDarkness(map.dark);
 
-    this.cameras.main.setBounds(0, 0, W, H).startFollow(this.player, true, 0.15, 0.15);
+    this.cameras.main.setBounds(0, 0, map.w, map.h).startFollow(this.player, true, 0.15, 0.15);
 
     this.keys = this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,E');
     this.keys.SPACE.on('down', () => this.interact());
@@ -79,11 +171,12 @@ export class WorldScene extends Phaser.Scene {
     this.events.on('resume', onResume);
     this.events.once('shutdown', () => this.events.off('resume', onResume));
 
+    this.cameras.main.fadeIn(260, 10, 14, 12);
     this.game.events.emit('state-changed');
     // 상단 표시(Hud)가 같은 순간에 만들어지므로 한 박자 뒤에 알린다
     this.time.delayedCall(80, () => this.game.events.emit('zone', {
       name: ZONES[zone].name,
-      sub: `${this.state.day}일째 · ${this.state.season.name}`,
+      sub: ZONES[zone].desc,
     }));
   }
 
@@ -94,27 +187,32 @@ export class WorldScene extends Phaser.Scene {
     return { key: k, tint };
   }
 
-  drawGround(zone) {
-    const { key: tile, tint } = this.look(ZONES[zone].ground);
-    const g = this.add.tileSprite(0, 0, W, H, tile).setOrigin(0, 0).setDepth(-10).setTileScale(artScale(tile));
-    if (tint) g.setTint(tint);
-    // 큰 명암 얼룩을 겹쳐 같은 타일이 반복되는 느낌을 줄인다
-    if (this.textures.exists('fx_groundvar')) {
-      this.add.tileSprite(0, 0, W, H, 'fx_groundvar').setOrigin(0, 0).setDepth(-9.5).setTileScale(2.3)
-        .setTint(0x0b1a08).setAlpha(zone === 'yard' ? 0.8 : 1);
-    }
-    if (zone === 'yard') {
-      // 오두막에서 동쪽 관문으로 가는 길
-      if (this.textures.exists('yard_paths')) {
-        this.add.image(YARD_PATHS_AT.x, YARD_PATHS_AT.y, 'yard_paths').setOrigin(0, 0)
-          .setScale(artScale('yard_paths')).setDepth(-9);
-      } else {
-        const s = artScale('path');
-        YARD_PATHS.forEach(([l, t, r, b]) => {
-          this.add.tileSprite(l, t, r - l, b - t, 'path').setOrigin(0, 0).setDepth(-9).setTileScale(s);
-        });
+  // 화면 밖 그림은 그리지 않는다 (맵이 넓어 나무와 장식이 많다)
+  cullable(obj) {
+    this.culled.push(obj);
+    return obj;
+  }
+
+  updateCulling() {
+    if (this.time.now < this.nextCull) return;
+    this.nextCull = this.time.now + 100;
+    const v = this.cameras.main.worldView;
+    if (!v.width) return;
+    // 오려 붙인 땅 그림은 그리는 값이 비싸서 화면에 걸릴 때만 켠다
+    this.layers.forEach(({ g, field, sign }) => {
+      let on = false;
+      for (let y = v.y - 30; y <= v.bottom + 30 && !on; y += 24) {
+        for (let x = v.x - 30; x <= v.right + 30; x += 24) if (this.terrain.at(field, x, y) * sign < 6) { on = true; break; }
       }
-    }
+      g.setVisible(on);
+    });
+    const pad = 90;
+    this.culled.forEach((o) => {
+      if (!o.scene) return;
+      const hw = o.displayWidth * 0.5 + pad;
+      o.setVisible(o.x + hw > v.x && o.x - hw < v.right
+        && o.y + o.displayHeight * (1 - o.originY) + pad > v.y && o.y - o.displayHeight * o.originY - pad < v.bottom);
+    });
   }
 
   // 보이지 않는 충돌 상자 (그림과 따로 두어 그림 크기가 바뀌어도 충돌은 발밑만)
@@ -127,7 +225,7 @@ export class WorldScene extends Phaser.Scene {
 
   // 발밑 (x, y) 에 그림을 세운다. 깊이는 발밑 y 로 정해 앞뒤가 자연스럽게 겹친다.
   addProp(x, y, key, extra = 1) {
-    return this.add.image(x, y, key).setOrigin(0.5, 1).setScale(artScale(key) * extra).setDepth(y);
+    return this.cullable(this.add.image(x, y, key).setOrigin(0.5, 1).setScale(artScale(key) * extra).setDepth(y));
   }
 
   // 발밑 그림자 (w: 논리 너비)
@@ -156,40 +254,111 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  addTree(x, y, treeKey = 'tree') {
-    // (x, y) 는 예전처럼 나무 그림의 가운데 근처. 발밑은 그 아래.
-    const foot = y + 36;
-    (this.treeSpots || (this.treeSpots = [])).push({ x, y: foot });
-    const { key, tint } = this.look(treeKey);
-    const t = this.addProp(x, foot, key);
+  // 키 큰 그림 뒤로 리오가 들어가면 반투명하게 (update 에서)
+  addTall(img) {
+    this.tall.push(img);
+    return img;
+  }
+
+  addTree(x, foot, key, tint, rnd, sway) {
+    const t = this.addTall(this.addProp(x, foot, key, rnd.realInRange(0.92, 1.12)));
     if (tint) t.setTint(tint);
-    this.addShadow(x, foot - 4, t.displayWidth * 0.75, 0.9);
-    this.addBlock(x, foot - 6, Math.max(14, t.displayWidth * 0.18), 12);
-    this.sway(t, 0.8, this.treeRnd || (this.treeRnd = new Phaser.Math.RandomDataGenerator(['sway'])));
+    if (rnd.frac() < 0.5) t.setFlipX(true);
+    this.treeSpots.push({ x, y: foot });
+    this.cullable(this.addShadow(x, foot - 4, t.displayWidth * 0.75, 0.9));
+    if (sway) this.sway(t, 0.8, rnd);
     return t;
   }
 
-  // 장식물 흩뿌리기. solid 면 발밑에 충돌 상자. 피할 곳(avoid)과 이미 놓은 장식물은 피한다.
-  decorate(seed, avoid, list) {
-    const rnd = new Phaser.Math.RandomDataGenerator([seed]);
-    const placed = [];
-    list.forEach(({ key, n, solid, gap = 40, sway, glow, flip = true }) => {
+  // 지도에 적힌 소품: [그림, x, y, (배율 또는 'water')]
+  buildProps(map) {
+    const rnd = new Phaser.Math.RandomDataGenerator(['props']);
+    map.props.forEach(([key, x, y, opt]) => {
       if (!this.textures.exists(key)) return;
-      let tries = 0;
-      for (let i = 0; i < n && tries < n * 30; tries += 1) {
-        const x = rnd.between(70, W - 70);
-        const y = rnd.between(90, H - 50);
-        if (avoid.some((a) => Phaser.Math.Distance.Between(x, y, a.x, a.y) < (a.r || 90) * 0.75)) continue;
+      const img = this.addProp(x, y, key, typeof opt === 'number' ? opt : 1);
+      if (opt === 'water') {
+        // 물 위에 떠 있는 것: 살짝 출렁인다
+        img.setDepth(key === 'boat' ? y : -6);
+        this.tweens.add({ targets: img, y: y + 3, duration: rnd.between(1600, 2600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        return;
+      }
+      if (key === 'reeds') this.sway(img, 3, rnd);
+      else this.cullable(this.addShadow(x, y - 3, img.displayWidth * (key === 'elder' ? 0.7 : 0.9), 0.8));
+      if (img.displayHeight > 80) this.addTall(img);
+      if (SOLID[key]) this.addBlock(x, y - 8, img.displayWidth * SOLID[key], key === 'elder' ? 60 : 16);
+      if (key === 'crystals') this.addGlow(x, y - 30, 0x8fd0ff, 130, 4960);
+      if (key === 'bigshroom') this.addGlow(x, y - 80, 0xb090ff, 110, 4960);
+      if (key === 'shrine') this.addGlow(x + 38, y - 74, 0x9fdcff, 60, 4960);
+      if (key === 'elder') { this.addGlow(x, y - 170, 0xffc46b, 200, y + 1); this.addGlow(x, y - 60, 0xffb347, 420, y + 1); }
+    });
+  }
+
+  // 걸을 수 없는 곳을 숲(나무)과 덤불로 채운다. 나무가 길을 가리지 않도록 길 바로 아래쪽은 낮은 덤불만 둔다.
+  fillWalls(zone) {
+    const t = this.terrain;
+    const { wild } = DECOR[this.map.decor];
+    const rnd = new Phaser.Math.RandomDataGenerator([`walls-${zone}`]);
+    const { key, tint } = this.look(ZONES[zone].tree);
+    const inWater = { swamp: 0.42, shrine: 0.16 }[zone] || 0; // 물속에 선 나무
+    const clearOf = (x, y, d) => !this.interactables.some((it) => Math.abs(it.x - x) < d && y > it.y - 30 && y < it.y + 190);
+    const { w, h } = this.map;
+    if (this.map.wall !== 'rock') {
+      for (let gy = 10; gy < h + 90; gy += 52) {
+        for (let gx = 0; gx < w + 40; gx += 66) {
+          const x = gx + rnd.between(-18, 18) + ((gy / 52) % 2 | 0) * 33;
+          const y = gy + rnd.between(-12, 12);
+          const wet = t.at(t.water, x, y) < 12;
+          if (wet ? (rnd.frac() > inWater || t.at(t.water, x, y) > -20) : t.at(t.land, x, y) < 10) continue;
+          if (t.anyWalkable(x - 42, y - 104, x + 42, y + 10) || !clearOf(x, y, 90)) continue;
+          this.addTree(x, y, key, tint, rnd, t.anyWalkable(x - 150, y - 200, x + 150, y + 120, 50));
+        }
+      }
+    }
+    if (!wild.length) return;
+    for (let gy = 16; gy < h; gy += 32) {
+      for (let gx = 16; gx < w; gx += 38) {
+        const x = gx + rnd.between(-10, 10);
+        const y = gy + rnd.between(-8, 8);
+        const l = t.at(t.land, x, y);
+        if (l < 8 || l > 110 || t.at(t.water, x, y) < 14 || rnd.frac() > (l < 44 ? 0.95 : 0.6)) continue;
+        const pick = rnd.pick(wild);
+        const high = pick === 'pillar' ? 90 : pick === 'ruinwall' ? 58 : 26;
+        if (t.anyWalkable(x - 18, y - high, x + 18, y + 6) || !clearOf(x, y, 60)) continue;
+        if (this.treeSpots.some((q) => Math.abs(q.x - x) < 26 && Math.abs(q.y - y) < 16)) continue;
+        const img = this.addProp(x, y, pick, rnd.realInRange(0.85, 1.2));
+        if (rnd.frac() < 0.5) img.setFlipX(true);
+        this.cullable(this.addShadow(x, y - 2, img.displayWidth * 0.8, 0.5));
+        if (pick === 'deco_glowshroom') this.addGlow(x, y - 16, zone === 'heart' ? 0xffc46b : 0x6ff0ff, 60);
+      }
+    }
+  }
+
+  // 걸을 수 있는 땅에 장식물 흩뿌리기. solid 는 길과 좁은 곳을 피해 넓은 땅에만 놓는다.
+  decorate(zone) {
+    const t = this.terrain;
+    const rnd = new Phaser.Math.RandomDataGenerator([`${zone}-deco`]);
+    const keep = [...this.interactables, ...SPAWNS[zone], ...this.map.props.map(([, x, y]) => ({ x, y })),
+      ...this.map.exits.map((e) => ({ x: e.spawn[0], y: e.spawn[1] }))];
+    const land = t.land.reduce((n, v, i) => n + (v < 0 && t.water[i] > 0 ? 64 : 0), 0) / 1e6;
+    const placed = [];
+    DECOR[this.map.decor].list.forEach(({ key, n, solid, gap = 40, sway, glow }) => {
+      if (!this.textures.exists(key)) return;
+      const total = Math.round(n * land);
+      for (let i = 0, tries = 0; i < total && tries < total * 40; tries += 1) {
+        const x = rnd.between(40, t.w - 40);
+        const y = rnd.between(60, t.h - 30);
+        if (t.at(t.land, x, y) > (solid ? -58 : -14) || t.at(t.water, x, y) < (solid ? 40 : 12) || t.onBridge(x, y)) continue;
+        if (!this.map.floorAll && t.at(t.trail, x, y) < (solid ? 40 : 4)) continue;
+        if (keep.some((a) => Math.abs(x - a.x) < 60 && Math.abs(y - a.y) < 60)) continue;
         if (placed.some((p) => Phaser.Math.Distance.Between(x, y, p.x, p.y) < gap)) continue;
-        if ((this.treeSpots || []).some((t) => Math.abs(t.x - x) < 34 && Math.abs(t.y - y) < 26)) continue;
         placed.push({ x, y });
         i += 1;
         const img = this.addProp(x, y, key, rnd.realInRange(0.85, 1.15));
-        if (flip && rnd.frac() < 0.5) img.setFlipX(true);
-        this.addShadow(x, y - 2, img.displayWidth * 0.8, solid ? 0.8 : 0.45);
+        if (rnd.frac() < 0.5) img.setFlipX(true);
+        this.cullable(this.addShadow(x, y - 2, img.displayWidth * 0.8, solid ? 0.8 : 0.45));
         if (solid) this.addBlock(x, y - 6, img.displayWidth * 0.7, 12);
         if (sway) this.sway(img, sway, rnd);
-        if (glow) this.addGlow(x, y - img.displayHeight * 0.5, glow, 70);
+        if (glow) this.addGlow(x, y - img.displayHeight * 0.5, glow, 70, this.map.dark ? 4960 : 2000);
       }
     });
   }
@@ -208,32 +377,21 @@ export class WorldScene extends Phaser.Scene {
   // 분위기: 화면 가장자리 어둡게, 색감, 날리는 꽃잎 / 반딧불
   ambience(zone) {
     const cam = this.cameras.main;
+    const { w: W, h: H } = this.map;
+    const mood = MOODS[zone];
+    const many = Math.min(1.8, (W * H) / (1600 * 1200));
     if (cam.postFX) {
       cam.postFX.clear();
-      if (zone === 'yard') {
-        cam.postFX.addVignette(0.5, 0.5, 0.95, 0.25);
-        const cm = cam.postFX.addColorMatrix();
-        cm.saturate(0.05);
-      } else if (zone === 'swamp') {
-        cam.postFX.addVignette(0.5, 0.5, 0.8, 0.5);
-        const cm = cam.postFX.addColorMatrix();
-        cm.saturate(-0.25);
-        cm.brightness(0.9, true);
-      } else if (zone === 'heart') {
-        cam.postFX.addVignette(0.5, 0.5, 0.8, 0.55);
-        const cm = cam.postFX.addColorMatrix();
-        cm.brightness(0.85);
-      } else {
-        cam.postFX.addVignette(0.5, 0.5, 0.85, 0.45);
-        const cm = cam.postFX.addColorMatrix();
-        cm.brightness(0.92);
-      }
+      cam.postFX.addVignette(0.5, 0.5, ...mood.vignette);
+      const cm = cam.postFX.addColorMatrix();
+      if (mood.sat) cm.saturate(mood.sat);
+      if (mood.bright) cm.brightness(mood.bright, true);
     }
-    // 날리는 꽃잎 (앞뜰) / 반딧불 (골짜기): 맵 전체에 흩어 두고 각자 천천히 떠다니게
+    // 날리는 꽃잎 / 안개 / 반딧불: 맵 전체에 흩어 두고 각자 천천히 떠다니게
     const rnd = new Phaser.Math.RandomDataGenerator(['ambience']);
-    if (zone === 'yard' && this.textures.exists('fx_petal')) {
+    if (mood.fly === 'petal' && this.textures.exists('fx_petal')) {
       const s = artScale('fx_petal');
-      for (let i = 0; i < 130; i += 1) {
+      for (let i = 0; i < 130 * many; i += 1) {
         const p = this.add.image(0, 0, 'fx_petal').setDepth(5000).setScale(s * rnd.realInRange(0.7, 1.2));
         const fly = () => {
           const x = rnd.between(0, W);
@@ -248,10 +406,10 @@ export class WorldScene extends Phaser.Scene {
         this.time.delayedCall(rnd.between(0, 8000), fly);
       }
     }
-    if (zone === 'swamp' && this.textures.exists('fx_light')) {
+    if (mood.fly === 'fog' && this.textures.exists('fx_light')) {
       // 낮게 깔린 안개: 크고 흐린 빛 덩어리가 천천히 흘러간다
       const s = artScale('fx_light');
-      for (let i = 0; i < 26; i += 1) {
+      for (let i = 0; i < 26 * many; i += 1) {
         const x = rnd.between(0, W);
         const y = rnd.between(0, H);
         const f = this.add.image(x, y, 'fx_light').setDepth(4900).setTint(0xdfe8f0)
@@ -262,10 +420,10 @@ export class WorldScene extends Phaser.Scene {
         });
       }
     }
-    if ((zone === 'moss' || zone === 'heart') && this.textures.exists('fx_light')) {
+    if (mood.fly === 'light' && this.textures.exists('fx_light')) {
       const s = artScale('fx_light');
-      const colors = zone === 'moss' ? [0xd8ff7a, 0xfff1a0, 0x9dffd8] : [0xffd27a, 0xffb347, 0xfff1a0];
-      for (let i = 0; i < 90; i += 1) {
+      const { colors } = mood;
+      for (let i = 0; i < 90 * many; i += 1) {
         const x = rnd.between(0, W);
         const y = rnd.between(0, H);
         const f = this.add.image(x, y, 'fx_light').setDepth(5000).setBlendMode(Phaser.BlendModes.ADD)
@@ -282,155 +440,135 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  // 결정적 난수: 매번 같은 숲 배치가 나오도록
-  scatterTrees(key, seed, count, avoid) {
-    const rnd = new Phaser.Math.RandomDataGenerator([seed]);
-    // 가장자리 숲 벽. 관문 앞(gap)은 비워서 관문이 가려지지 않게 한다.
-    const gaps = avoid.filter((a) => a.gap);
-    const edge = (x, y) => {
-      if (gaps.some((g) => Math.abs(g.y - y) < 110 && Math.abs(g.x - x) < 200)) return;
-      this.addTree(x, y, key);
-    };
-    for (let i = 0; i < 40; i += 1) {
-      edge(i * 40 + 20, 20);
-      edge(i * 40 + 20, H - 20);
+  // 굴속 어둠: 리오의 등불 둘레만 밝다 (수정과 등불 빛은 어둠 위에 그려서 멀리서도 보인다)
+  buildDarkness(alpha) {
+    const n = 512;
+    if (!this.textures.exists('fx_dark')) {
+      const tex = this.textures.createCanvas('fx_dark', n, n);
+      const g = tex.context.createRadialGradient(n / 2, n / 2, n * 0.05, n / 2, n / 2, n * 0.24);
+      g.addColorStop(0, 'rgba(6,8,18,0)');
+      g.addColorStop(0.45, 'rgba(6,8,18,0.25)');
+      g.addColorStop(1, 'rgba(6,8,18,1)');
+      tex.context.fillStyle = g;
+      tex.context.fillRect(0, 0, n, n);
+      tex.refresh();
     }
-    for (let i = 0; i < 30; i += 1) {
-      edge(20, i * 40 + 20);
-      edge(W - 20, i * 40 + 20);
-    }
-    let placed = 0;
-    while (placed < count) {
-      const x = rnd.between(80, W - 80);
-      const y = rnd.between(80, H - 80);
-      if (avoid.some((a) => Phaser.Math.Distance.Between(x, y, a.x, a.y) < (a.r || 90))) continue;
-      this.addTree(x, y, key);
-      placed += 1;
-    }
+    this.darkness = this.add.image(this.player.x, this.player.y, 'fx_dark').setScale(1500 / n).setAlpha(alpha).setDepth(4950);
+    this.playerGlow = this.addGlow(this.player.x, this.player.y, 0xffc46b, 150, 4955);
   }
 
   buildYard() {
-    const avoid = [
-      { x: 800, y: 300, r: 160 }, { x: 800, y: 500, r: 120 },
-      { x: 1160, y: 600, r: 120 }, { x: 1400, y: 600, r: 140 }, { x: 1280, y: 400, r: 110 }, { x: 1520, y: 600, r: 120, gap: true },
-      { x: 100, y: 620, r: 140, gap: true }, { ...SPIRITS_AT.yard, r: 110 },
-      ...GATHER.yard, ...SPAWNS.yard,
-    ];
-    // 길 위에는 나무가 서지 않게 (나무 기준점은 발밑보다 위라서 위쪽으로 넉넉히)
-    YARD_PATHS.forEach(([l, t, r, b]) => {
-      for (let x = l; x <= r; x += 40) {
-        for (let y = t; y <= b; y += 40) avoid.push({ x, y: y - 30, r: 70 });
-      }
-    });
-    this.scatterTrees('tree', 'yard', 45, avoid);
-    this.decorate('yard-deco', avoid, [
-      { key: 'deco_bush', n: 12, solid: true, gap: 70 },
-      { key: 'deco_rocks', n: 7, solid: true, gap: 70 },
-      { key: 'deco_stump', n: 4, solid: true, gap: 70 },
-      { key: 'deco_flowers', n: 45, gap: 34, sway: 2 },
-      { key: 'deco_grass', n: 60, gap: 26, sway: 4 },
-    ]);
-
-    const hut = this.addProp(800, 366, 'hut');
-    this.addShadow(800, 360, hut.displayWidth * 0.95, 0.9);
-    this.addGlow(842, 300, 0xffc46b, 60, 400); // 문 옆 등불
+    const [hx, hy] = this.map.hut;
+    const hut = this.addProp(hx, hy, 'hut');
+    this.cullable(this.addShadow(hx, hy - 6, hut.displayWidth * 0.95, 0.9));
+    this.addGlow(hx + 42, hy - 66, 0xffc46b, 60, hy + 34); // 문 옆 등불
     // 집 바닥 면적만 막는다 (지붕 쪽은 뒤로 지나가면 집에 가려진다)
-    this.addBlock(800, 338, hut.displayWidth * 0.78, 52);
-    this.interactables.push({
-      x: 800, y: 380, label: '오두막에 들어가기',
-      act: () => this.openHut(),
-    });
+    this.addBlock(hx, hy - 28, hut.displayWidth * 0.78, 52);
+    this.interactables.push({ x: hx, y: hy + 14, label: '오두막에 들어가기', act: () => this.openHut() });
 
     // 마을로 가는 길 (서쪽 표지판)
-    const sign = this.textures.exists('signpost') ? this.addProp(120, 640, 'signpost') : this.addProp(120, 640, 'deco_stump');
-    this.addShadow(120, 636, sign.displayWidth * 0.8, 0.6);
-    this.interactables.push({
-      x: 130, y: 610, label: `마을 다녀오기 (행동력 ${VILLAGE_AP})`,
-      act: () => this.openOverlay('Village'),
+    const [vx, vy] = this.map.village;
+    const sign = this.addProp(vx, vy - 34, this.textures.exists('signpost') ? 'signpost' : 'deco_stump');
+    this.cullable(this.addShadow(vx, vy - 38, sign.displayWidth * 0.8, 0.6));
+    this.interactables.push({ x: vx, y: vy, label: '마을 다녀오기', act: () => this.openOverlay('Village') });
+  }
+
+  // 다른 구역으로 가는 출구. 이동에는 행동력이 들지 않는다.
+  // 수문장이 지키는 길은 이겨야 열리고, 그 너머로 이어진 샛길은 그때까지 가시덩굴로 막혀 있다.
+  buildExits(zone) {
+    this.map.exits.forEach((e) => {
+      const [x, y] = e.at;
+      const foot = y + (y < 200 ? -22 : y > this.map.h - 200 ? 30 : 32);
+      const art = this.textures.exists(e.art) ? e.art : 'gate';
+      const gate = this.addTall(this.addProp(x, foot, art));
+      this.cullable(this.addShadow(x, foot - 4, gate.displayWidth * 0.9, 0.7));
+      const open = () => !e.need || !!this.state.guardians[e.need];
+      const boss = e.need && MONSTERS[e.need];
+      if (!open() && e.guard) {
+        const [gx, gy] = e.guard;
+        const g = this.mapMonster(e.need, gx, gy, true);
+        this.addShadow(gx, gy - 4, g.displayWidth * 0.9, 0.9);
+        this.addBlock(gx, gy - 18, Math.max(60, g.displayWidth * 0.8), 36);
+        this.interactables.push({ x: gx - 20, y: gy - 10, label: `${boss.name}에게 도전하기`, act: () => this.startBattle(e.need, null) });
+      } else if (!open() && this.textures.exists('thorns')) {
+        this.addProp(x, foot + 6, 'thorns');
+      }
+      this.interactables.push({
+        x, y,
+        get label() { return open() ? `${ZONES[e.to].name}(으)로 가기` : `${ZONES[e.to].name}(으)로 가는 길 (막혀 있음)`; },
+        act: () => {
+          if (!open()) {
+            this.game.events.emit('toast', e.guard
+              ? `${boss.name}이(가) 길을 막고 있어요.`
+              : `가시덩굴이 길을 막고 있어요. ${boss.name}을(를) 이기면 걷혀요.`);
+            return;
+          }
+          this.travel(e.to, arrival(e.to, zone));
+        },
+      });
     });
   }
 
-  // 숲 구역 공통: 나무와 장식물
-  buildForest(zone) {
-    const avoid = [
-      { x: 80, y: 600, r: 150, gap: true }, { x: 1520, y: 600, r: 150, gap: true }, { x: 1440, y: 620, r: 120 },
-      ...GATHER[zone], ...SPAWNS[zone],
-    ];
-    if (SPIRITS_AT[zone]) avoid.push({ ...SPIRITS_AT[zone], r: 110 });
-    if (zone === 'heart') avoid.push({ ...HEART_KEEPER_AT, r: 200 });
-    this.scatterTrees(ZONES[zone].tree, zone, zone === 'moss' ? 60 : 55, avoid);
-    const decos = {
-      moss: [
-        { key: 'deco_log', n: 6, solid: true, gap: 110 },
-        { key: 'deco_rocks', n: 6, solid: true, gap: 70 },
-        { key: 'deco_glowshroom', n: 16, gap: 60, glow: 0x6ff0ff },
-        { key: 'deco_fern', n: 45, gap: 40, sway: 2.5 },
-        { key: 'deco_grass', n: 30, gap: 30, sway: 4 },
-      ],
-      swamp: [
-        { key: 'deco_log', n: 8, solid: true, gap: 110 },
-        { key: 'deco_rocks', n: 4, solid: true, gap: 70 },
-        { key: 'deco_glowshroom', n: 10, gap: 60, glow: 0xbfa6ff },
-        { key: 'deco_grass', n: 70, gap: 26, sway: 5 },
-        { key: 'deco_fern', n: 20, gap: 40, sway: 2.5 },
-      ],
-      heart: [
-        { key: 'deco_stump', n: 6, solid: true, gap: 110 },
-        { key: 'deco_rocks', n: 6, solid: true, gap: 70 },
-        { key: 'deco_glowshroom', n: 24, gap: 50, glow: 0xffc46b },
-        { key: 'deco_fern', n: 30, gap: 40, sway: 2 },
-      ],
-    }[zone];
-    this.decorate(`${zone}-deco`, avoid, decos);
-    if (zone === 'heart') this.buildHeartKeeper();
-  }
-
-  // 관문: 서쪽은 바깥 구역으로 (무료), 동쪽은 안쪽 구역으로 (수문장을 이겨야 열림)
-  buildGates(zone) {
-    const z = ZONES[zone];
-    if (z.prev) {
-      const gate = this.addProp(WEST_GATE.x, WEST_GATE.y, 'gate');
-      this.addShadow(WEST_GATE.x, WEST_GATE.y - 4, gate.displayWidth * 0.9, 0.7);
-      this.interactables.push({
-        x: 80, y: 600, label: `${ZONES[z.prev].name}(으)로 돌아가기`,
-        act: () => this.travel(z.prev, { x: 1380, y: 680 }, 0),
-      });
-    }
-    if (!z.next) return;
-    const gate = this.addProp(EAST_GATE.x, EAST_GATE.y, 'gate');
-    this.addShadow(EAST_GATE.x, EAST_GATE.y - 4, gate.displayWidth * 0.9, 0.7);
-    const guard = z.guard;
-    if (!this.state.guardians[guard]) {
-      const g = this.mapMonster(guard, 1440, 628, true);
-      this.addShadow(1440, 624, g.displayWidth * 0.9, 0.9);
-      this.addBlock(1440, 610, Math.max(60, g.displayWidth * 0.8), 36);
-      this.interactables.push({
-        x: 1440, y: 600, label: `${MONSTERS[guard].name}에게 도전하기`,
-        act: () => this.startBattle(guard, null),
-      });
-    }
+  // 등불 이정표: 한 번 불을 켜 두면 다른 이정표에서 지도로 바로 올 수 있다
+  buildLamp(zone) {
+    const [x, y] = this.map.lamp;
+    const lit = () => !!this.state.lamps[zone];
+    const img = this.addProp(x, y, this.textures.exists('lamp') ? 'lamp' : 'signpost');
+    this.cullable(this.addShadow(x, y - 4, 50, 0.7));
+    this.addBlock(x - 6, y - 8, 18, 12);
+    const light = () => { this.addGlow(x + 16, y - 58, 0xffc46b, 150, 4960); this.addGlow(x + 16, y - 58, 0xfff1c0, 46, 4961); };
+    if (lit()) light(); else img.setTint(0x8a8f9a);
     this.interactables.push({
-      x: 1520, y: 600,
-      get label() { return `${ZONES[z.next].name}(으)로 가기 (행동력 ${TRAVEL_AP})`; },
+      x, y: y + 10,
+      get label() { return lit() ? '등불 이정표로 이동하기' : '등불 이정표에 불 켜기'; },
       act: () => {
-        if (!this.state.guardians[guard]) {
-          this.game.events.emit('toast', `${MONSTERS[guard].name}이(가) 길을 막고 있어요.`);
+        if (!lit()) {
+          this.state.lamps[zone] = true;
+          img.clearTint();
+          light();
+          this.game.events.emit('toast', '등불 이정표가 켜졌다! 이제 다른 이정표에서 여기로 바로 올 수 있어요.');
           return;
         }
-        this.travel(z.next, { x: 160, y: 600 }, TRAVEL_AP);
+        this.openOverlay('WorldMap', { travel: true });
       },
     });
   }
 
-  buildHeartKeeper() {
+  // 구역 안 지름길 (나룻배, 통나무 굴): 양쪽 끝을 오간다
+  buildWarps(map) {
+    (map.warps || []).forEach((w) => {
+      [[w.a, w.b], [w.b, w.a]].forEach(([[x, y], [ox, oy]]) => {
+        const img = this.addProp(x, y, this.textures.exists(w.art) ? w.art : 'deco_log');
+        if (w.art !== 'boat') this.cullable(this.addShadow(x, y - 3, img.displayWidth * 0.9, 0.7));
+        this.interactables.push({
+          x, y: y + 8, label: w.label,
+          act: () => {
+            if (this.warping) return;
+            this.warping = true;
+            this.player.setVelocity(0, 0);
+            const cam = this.cameras.main;
+            cam.fadeOut(220, 10, 14, 12);
+            cam.once('camerafadeoutcomplete', () => {
+              const p = this.terrain.nearest(ox, oy + 34);
+              this.player.body.reset(p.x, p.y - this.footOffset());
+              cam.centerOn(p.x, p.y);
+              cam.fadeIn(260, 10, 14, 12);
+              this.warping = false;
+            });
+          },
+        });
+      });
+    });
+  }
+
+  buildHeartKeeper([x, y]) {
     if (this.state.guardians.heartkeeper) return;
-    const { x, y } = HEART_KEEPER_AT;
-    const k = this.mapMonster('heartkeeper', x, y, true, 1.6);
+    const k = this.mapMonster('heartkeeper', x, y, true, 1.3);
     this.addShadow(x, y - 4, k.displayWidth, 0.9);
     this.addGlow(x, y - k.displayHeight * 0.5, 0xffc46b, 160, y + 1);
-    this.addBlock(x, y - 10, k.displayWidth * 0.7, 40);
+    this.addBlock(x, y - 10, k.displayWidth * 0.6, 30);
     this.interactables.push({
-      x, y: y - 30, label: '숲의 심장지기에게 도전하기 (마지막 시험)',
+      x, y: y + 6, label: '숲의 심장지기에게 도전하기 (마지막 시험)',
       act: () => this.startBattle('heartkeeper', null),
     });
   }
@@ -503,8 +641,9 @@ export class WorldScene extends Phaser.Scene {
     this.nodes = GATHER[zone].map((n, i) => {
       const id = st.nodeItem(zone, i);
       if (n.once && !st.canGather(zone, i)) return null;
-      const img = this.add.image(n.x, n.y, id).setScale(artScale(id) * (ITEMS[id].kind === 'book' ? 1.2 : 1));
-      if (n.once) this.addGlow(n.x, n.y, 0xfff1a0, 50, n.y + 40);
+      const art = NODE_ART[id] && this.textures.exists(NODE_ART[id][0]) ? NODE_ART[id] : [id, ITEMS[id].kind === 'book' ? 1.2 : 1];
+      const img = this.add.image(n.x, n.y, art[0]).setScale(artScale(art[0]) * art[1]);
+      if (n.once) this.addGlow(n.x, n.y, 0xfff1a0, 60, this.map.dark ? 4960 : n.y + 40);
       img.setDepth(n.y + img.displayHeight * 0.5);
       this.addShadow(n.x, n.y + img.displayHeight * 0.5, img.displayWidth * 0.8, 0.5);
       // 채집할 수 있는 것은 살짝 떠올랐다 내려앉기를 반복
@@ -544,8 +683,13 @@ export class WorldScene extends Phaser.Scene {
       const m = this.mapMonster(s.type, s.x, s.y);
       m.body.setSize(m.width * 0.6, m.height * 0.3).setOffset(m.width * 0.2, m.height * 0.68);
       // 제자리 근처를 천천히 배회
+      let to = { x: s.x, y: s.y };
+      for (let k = 0; k < 12; k += 1) {
+        const p = { x: s.x + Phaser.Math.Between(-80, 80), y: s.y + Phaser.Math.Between(-50, 50) };
+        if (this.terrain.walkable(p.x, p.y + 16) && this.terrain.walkable((p.x + s.x) / 2, (p.y + s.y) / 2 + 16)) { to = p; break; }
+      }
       this.tweens.add({
-        targets: m, x: s.x + Phaser.Math.Between(-60, 60), y: s.y + Phaser.Math.Between(-40, 40),
+        targets: m, x: to.x, y: to.y,
         duration: 1800 + i * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
       });
       const shadow = this.addShadow(s.x, s.y, m.displayWidth * 0.9, 0.8);
@@ -623,8 +767,48 @@ export class WorldScene extends Phaser.Scene {
     w.root.setPosition(this.player.x, foot).setScale(w.flip && w.dir === 'side' ? -1 : 1, 1).setDepth(foot);
   }
 
+  footOffset() { return this.player.displayHeight * 0.45; }
+
+  // 지형에 막히면 벽을 따라 미끄러지도록 속도를 고친다
+  steer(v) {
+    if (!v.x && !v.y) return v;
+    const t = this.terrain;
+    const x = this.player.x;
+    const y = this.player.y + this.footOffset();
+    const sec = Math.max(0.016, this.game.loop.delta / 1000);
+    if (sec > 0.1) v.scale(0.1 / sec); // 화면이 많이 끊길 때 벽을 건너뛰지 않게 한 번에 가는 거리를 줄인다
+    const dt = Math.min(0.1, sec) * 1.2 * Math.max(1, sec / 0.1);
+    const ok = (px, py) => t.standable(px, py);
+    if (!ok(x, y)) {
+      // 소품에 밀려 벽 안으로 들어갔을 때: 가까운 땅으로 되돌린다
+      const p = t.nearest(x, y);
+      this.player.body.reset(p.x, p.y - this.footOffset());
+      return v.set(0, 0);
+    }
+    for (const deg of [0, 25, -25, 50, -50, 75, -75]) {
+      const u = v.clone().rotate(Phaser.Math.DegToRad(deg));
+      const k = Math.cos(Phaser.Math.DegToRad(deg)) ** 0.5;
+      if (ok(x + u.x * k * dt, y + u.y * k * dt)) return u.scale(k);
+    }
+    return v.set(0, 0);
+  }
+
+  // 키 큰 나무나 기둥 뒤에 서면 비쳐 보이게
+  fadeTall(foot) {
+    const { x } = this.player;
+    this.tall.forEach((o) => {
+      if (!o.visible) return;
+      const hide = foot < o.y - 2 && foot - 50 > o.y - o.displayHeight - 40 && Math.abs(o.x - x) < o.displayWidth * 0.42;
+      const a = hide ? 0.42 : 1;
+      if (o.alpha !== a) o.setAlpha(Phaser.Math.Linear(o.alpha, a, 0.2)); // 서서히
+      if (Math.abs(o.alpha - a) < 0.02) o.setAlpha(a);
+    });
+  }
+
   update() {
     if (!this.player) return;
+    this.updateCulling();
+    if (this.warping) { this.player.setVelocity(0, 0); return; }
     const k = this.keys;
     let vx = 0;
     let vy = 0;
@@ -632,11 +816,17 @@ export class WorldScene extends Phaser.Scene {
     if (k.RIGHT.isDown || k.D.isDown) vx += 1;
     if (k.UP.isDown || k.W.isDown) vy -= 1;
     if (k.DOWN.isDown || k.S.isDown) vy += 1;
-    const v = new Phaser.Math.Vector2(vx, vy).normalize().scale(SPEED);
+    const v = this.steer(new Phaser.Math.Vector2(vx, vy).normalize().scale(SPEED));
     this.player.setVelocity(v.x, v.y);
     // 걷기 동작 (방향별 그림 + 다리 번갈아 + 몸 들썩임) + 발밑 흙먼지
     const moving = vx || vy;
-    const foot = this.player.y + this.player.displayHeight * 0.45;
+    const foot = this.player.y + this.footOffset();
+    this.fadeTall(foot);
+    if (this.darkness) {
+      this.darkness.setPosition(this.player.x, this.player.y);
+      if (this.playerGlow) this.playerGlow.setPosition(this.player.x, this.player.y);
+    }
+    this.game.events.emit('player-at', this.player.x, foot);
     this.animateWalker(vx, vy, foot);
     if (this.playerShadow) this.playerShadow.setPosition(this.player.x, foot);
     if (this.partnerOrb) {
@@ -686,7 +876,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   interact() {
-    if (!this.scene.isActive()) return;
+    if (!this.scene.isActive() || this.warping) return;
     const near = this.nearest();
     if (near) near.act();
   }
@@ -711,11 +901,18 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.emit('state-changed');
   }
 
-  travel(zone, spawnAt, ap = TRAVEL_AP) {
-    if (ap && !this.needAp(ap)) return;
-    this.state.zone = zone;
-    this.registry.set('spawnAt', spawnAt);
-    this.scene.restart();
+  // 구역 이동: 행동력이 들지 않는다. 화면을 잠깐 어둡게 했다가 새 구역을 그린다.
+  travel(zone, spawnAt) {
+    if (this.warping) return;
+    this.warping = true;
+    this.player.setVelocity(0, 0);
+    this.game.events.emit('prompt', '');
+    this.cameras.main.fadeOut(200, 10, 14, 12);
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      this.state.zone = zone;
+      this.registry.set('spawnAt', spawnAt);
+      this.scene.restart();
+    });
   }
 
   openHut() { this.openOverlay('HutMenu'); }
@@ -729,6 +926,7 @@ export class WorldScene extends Phaser.Scene {
 
   startBattle(type, key) {
     this.player.setVelocity(0, 0);
+    this.registry.set('returnAt', { x: this.player.x, y: this.player.y + this.footOffset() });
     this.game.events.emit('prompt', '');
     this.scene.pause();
     this.scene.launch('Battle', { type, key });

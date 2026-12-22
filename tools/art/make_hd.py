@@ -61,6 +61,17 @@ ASSETS = {
     'map_oldtree': ('monsters-canva/oldtree.png', 'sprite', 112),
     'map_heartkeeper': ('monsters-canva/heartkeeper.png', 'sprite', 84),
     'signpost': ('canva-map/items/signpost.png', 'sprite', 64),
+    # 넓은 맵 (3차): 지형 타일과 소품. 원화는 tools/art/cut_props.py 가 자른다
+    'watertile': ('canva-map/water_tile.png', 'tile', 256, {'sat': 0.8, 'bright': 0.85}),
+    'cavefloor': ('canva-map/cavefloor.png', 'tile', 256, {'sat': 0.7, 'bright': 0.95}),
+    'caverock': ('canva-map/caverock.png', 'tile', 256, {'bright': 0.9}),
+    'ruinfloor': ('canva-map/ruinfloor.png', 'tile', 200, {'sat': 0.75, 'bright': 0.8}),
+    **{k: (f'canva-map/props/{k}.png', kind, size) for k, kind, size in [
+        ('lamp', 'sprite', 88), ('cavegate', 'sprite', 124), ('well', 'sprite', 84), ('fence', 'sprite', 42),
+        ('boat', 'sprite_w', 96), ('scarecrow', 'sprite', 78), ('pillar', 'sprite', 104), ('ruinwall', 'sprite', 72),
+        ('owl', 'sprite', 86), ('crystals', 'sprite', 64), ('stalagmite', 'sprite', 86), ('thorns', 'sprite_w', 104),
+        ('reeds', 'sprite', 50), ('lilypad', 'sprite_w', 50), ('bigshroom', 'sprite', 112), ('rootarch', 'sprite', 128),
+        ('shrine', 'sprite', 134), ('plank', 'sprite_w', 64), ('elder', 'sprite', 420)]},
     # 새 재료 아이콘 (Canva 200px 미리보기에서 흰 바탕을 지움)
     **{k: (f'canva-map/items/{k}.png', 'sprite', 30) for k in
        ['bane', 'crystal', 'wing', 'seed', 'sap', 'gloom', 'petal', 'berry', 'acorn', 'frost']},
@@ -108,7 +119,6 @@ def main():
         print(key, out.size)
     if only:
         return
-    paths('yard_paths', 'path', YARD_PATHS)
     ui()
     icons()
     title()
@@ -206,39 +216,6 @@ def title(w=960, h=640):
     y = (img.height - h * RES) // 2
     img.crop((x, y, x + w * RES, y + h * RES)).save(OUT / 'title_bg.webp', 'WEBP', quality=88, method=4)
     print('title_bg')
-
-
-# 맵의 흙길: 길 모양(사각형들)을 흐린 가장자리로 합쳐 한 장으로 만든다 (src/scenes/World.js 의 YARD_PATHS 와 같아야 함)
-# (왼쪽, 위, 오른쪽, 아래) 논리 좌표
-YARD_PATHS = [(766, 320, 834, 630), (766, 566, 1560, 634)]
-
-
-def paths(key, tile_key, rects, pad=24):
-    from PIL import ImageDraw, ImageFilter
-    x0 = min(r[0] for r in rects) - pad
-    y0 = min(r[1] for r in rects) - pad
-    x1 = max(r[2] for r in rects) + pad
-    y1 = max(r[3] for r in rects) + pad
-    w, h = (x1 - x0) * MAP, (y1 - y0) * MAP
-    tile = Image.open(OUT / f'{tile_key}.webp').convert('RGB')
-    tex = Image.new('RGB', (w, h))
-    for ty in range(0, h, tile.height):
-        for tx in range(0, w, tile.width):
-            tex.paste(tile, (tx, ty))
-    mask = Image.new('L', (w, h), 0)
-    d = ImageDraw.Draw(mask)
-    for (a, b, c, e) in rects:
-        d.rounded_rectangle(((a - x0) * MAP, (b - y0) * MAP, (c - x0) * MAP, (e - y0) * MAP), radius=18 * MAP, fill=255)
-    # 가장자리를 들쭉날쭉하게 한 뒤 흐리게
-    rng = np.random.default_rng(7)
-    noise = Image.fromarray((rng.random((h // 8, w // 8)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
-    m = np.asarray(mask.filter(ImageFilter.GaussianBlur(6 * MAP))).astype(np.float32)
-    m = np.clip((m - 128) * 2.2 + (np.asarray(noise).astype(np.float32) - 128) * 0.9 + 128, 0, 255)
-    mask = Image.fromarray(m.astype(np.uint8)).filter(ImageFilter.GaussianBlur(2 * MAP))
-    out = tex.convert('RGBA')
-    out.putalpha(mask)
-    out.save(OUT / f'{key}.webp', 'WEBP', quality=90, method=4)
-    print(key, out.size, 'at', (x0, y0))
 
 
 if __name__ == '__main__':

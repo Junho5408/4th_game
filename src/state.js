@@ -1,8 +1,9 @@
 import {
-  BASE_AP, DAY_LIMIT, STATS, ITEMS, RECIPES, GATHER, GATHER_REGROW_DAYS, SEASONS, SEASON_DAYS,
+  BASE_AP, DAY_LIMIT, STATS, ITEMS, RECIPES, GATHER_REGROW_DAYS, SEASONS, SEASON_DAYS,
   SEASON_TRIALS, SPELLS, SPIRITS, BOND_MAX, QUESTS, TRAIN_K, ALIGN_SPELL_AT,
-  ARCHWITCH_STAT_TOTAL, APOTHECARY_QUESTS, MISTLORD_SHADOW,
+  ARCHWITCH_STAT_TOTAL, APOTHECARY_QUESTS, MISTLORD_SHADOW, ZONES,
 } from './data.js';
+import { GATHER } from './maps.js';
 
 const SAVE_KEY = 'moss-lantern-witch-save-v2';
 const OLD_SAVE_KEY = 'moss-lantern-witch-save-v1';
@@ -31,6 +32,8 @@ export class GameState {
     this.inv = { potion: 2 };
     this.coin = 20;
     this.zone = 'yard';
+    this.visited = { yard: true }; // 가 본 구역 (지도)
+    this.lamps = { yard: true }; // 불을 켠 등불 이정표 (빠른 이동)
     this.guardians = {};
     this.firstKills = {};
     this.regrow = {};
@@ -81,6 +84,9 @@ export class GameState {
   get season() { return SEASONS[this.seasonIndex]; }
   get guardianBeaten() { return !!this.guardians.turtle; }
   get alignment() { return this.light - this.shadow; }
+
+  // 그 구역으로 가는 길이 열렸는가 (지키는 수문장을 이겼는가)
+  canEnter(zone) { return !ZONES[zone].open || !!this.guardians[ZONES[zone].open]; }
 
   spendAp(n) {
     if (this.ap < n) return false;
@@ -328,10 +334,7 @@ export class GameState {
     const report = {};
     if (this.errand && this.partner) {
       // 갈 수 있는 구역의 재료 2~3개 + 호감도
-      const zones = ['yard'];
-      if (this.guardians.turtle) zones.push('moss');
-      if (this.guardians.fox) zones.push('swamp');
-      if (this.guardians.oldtree) zones.push('heart');
+      const zones = Object.keys(ZONES).filter((z) => this.canEnter(z));
       const got = {};
       const n = 2 + (Math.random() < this.stats.emp / 80 ? 1 : 0);
       for (let i = 0; i < n; i += 1) {

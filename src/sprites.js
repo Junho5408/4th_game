@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { RES } from './view.js';
 
 export const HD_KEYS = [
-  'grass', 'path', 'yard_paths', 'tree', 'hut', 'witch', 'gate',
+  'grass', 'path', 'tree', 'hut', 'witch', 'gate',
   'herb', 'water', 'twig', 'moss', 'mushroom', 'dust',
   'enemy_slime', 'enemy_wisp', 'enemy_shroom', 'turtle',
   'mossground', 'darktree', 'title_bg',
@@ -16,6 +16,9 @@ export const HD_KEYS = [
   'witch_up_body', 'witch_up_leg_a', 'witch_up_leg_b',
   'witch_side_body', 'witch_side_leg_a', 'witch_side_leg_b',
   'swampground', 'swamptree', 'heartground', 'hearttree',
+  'watertile', 'cavefloor', 'caverock', 'ruinfloor',
+  'lamp', 'cavegate', 'well', 'fence', 'boat', 'scarecrow', 'pillar', 'ruinwall', 'owl', 'crystals', 'stalagmite', 'thorns',
+  'reeds', 'lilypad', 'bigshroom', 'rootarch', 'shrine', 'plank', 'elder',
   'signpost', 'bane', 'crystal', 'wing', 'seed', 'sap', 'gloom', 'petal', 'berry', 'acorn', 'frost',
   'book_moss', 'book_mist', 'book_star', 'rbook_1', 'rbook_2',
   'enemy_toad', 'enemy_moth', 'enemy_rootling', 'enemy_shade', 'map_fox', 'map_oldtree', 'map_heartkeeper',
