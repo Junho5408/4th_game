@@ -3,6 +3,7 @@ import { JOURNAL, STATS, ITEMS, SEASON_TRIALS } from '../data.js';
 import {
   mount, h, icon, panelEl, actRow, keyNav, btn,
 } from '../dom.js';
+import { sfx } from '../sound.js';
 
 const LINE_ICON = ['book', 'heart-line', 'spark'];
 
@@ -27,7 +28,7 @@ export class JournalScene extends Phaser.Scene {
     const s = this.state;
     const rows = JOURNAL.map((j, i) => {
       const bits = [];
-      Object.entries(j.gain || {}).forEach(([k, n]) => bits.push(`${STATS[k].name} +${n}`));
+      Object.entries(j.gain || {}).forEach(([k, n]) => bits.push(s.stats[k] >= s.trainCap ? `${STATS[k].name} 한계` : `${STATS[k].name} 수련 ${Math.round(n * 100)}%`));
       if (j.light) bits.push(`빛 +${j.light}`);
       if (j.shadow) bits.push(`그늘 +${j.shadow}`);
       return actRow({
@@ -47,14 +48,11 @@ export class JournalScene extends Phaser.Scene {
 
   write(j) {
     const s = this.state;
-    if (j) {
-      Object.entries(j.gain || {}).forEach(([k, n]) => { s.stats[k] += n; });
-      s.addAlign(j.light || 0, j.shadow || 0);
-      s.journal += 1;
-    }
+    const up = j ? s.writeJournal(j) : [];
     const trialDay = SEASON_TRIALS[s.day] ? s.day : null;
     const report = s.sleep();
-    const lines = [];
+    const lines = up.map(([k, n]) => ({ i: 'pen', t: `일지를 쓰며 하루를 되새겼다. ${STATS[k].name} +${n}`, good: true }));
+    sfx('sleep');
     s.checkAlignSpells().forEach((sp) => lines.push({ i: 'spark', t: `새 마법을 깨달았다: ${sp.name}` }));
     if (report.errand) {
       const got = Object.entries(report.errand).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(', ');
@@ -88,6 +86,7 @@ export class JournalScene extends Phaser.Scene {
   }
 
   wake() {
+    sfx('dawn');
     this.scene.stop('HutMenu');
     this.scene.stop('World');
     this.scene.start('World');

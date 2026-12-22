@@ -6,6 +6,8 @@ import './ui-theme.css';
 import { VIEW_W, VIEW_H } from './view.js';
 import { ITEMS } from './data.js';
 import { ICON_SPRITE } from './icons.js';
+import { josa } from './josa.js';
+import { sfx } from './sound.js';
 
 let layer = null;
 
@@ -48,7 +50,7 @@ export function h(tag, attrs = {}, ...kids) {
   });
   kids.flat(Infinity).forEach((c) => {
     if (c == null || c === false) return;
-    el.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+    el.appendChild(c instanceof Node ? c : document.createTextNode(josa(c)));
   });
   return el;
 }
@@ -143,6 +145,7 @@ export function keyNav(scene, root, { back, columns = 1 } = {}) {
     if (step && list.length) {
       e.preventDefault();
       mark(list, (idx + step + list.length) % list.length);
+      sfx('move', { vol: 0.4 });
       return;
     }
     if ((k === ' ' || k === 'Enter') && list[idx]) {

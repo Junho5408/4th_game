@@ -3,6 +3,7 @@ import { ITEMS } from '../data.js';
 import {
   mount, h, icon, panelEl, actRow, itemArt, keyNav, btn, apCost,
 } from '../dom.js';
+import { sfx } from '../sound.js';
 
 const KIND_ORDER = ['book', 'rbook', 'food', 'gift', 'use', 'perm', 'part', 'sell', 'mat'];
 const KIND_NAME = {
@@ -89,13 +90,15 @@ export class BagScene extends Phaser.Scene {
     if (it.kind === 'book') {
       if (!s.spendAp(READ_AP)) return;
       const r = s.read(id);
+      sfx(r.done ? 'learn' : 'page');
       msg = r.done ? `다 읽었다! 새 마법: ${r.spell.name}` : `조금 읽었다 (${r.prog}/${r.need}). 지능이 높을수록 빨리 읽어요.`;
     } else if (it.kind === 'rbook') {
       const got = s.readRecipeBook(id);
+      sfx('learn');
       msg = got.length ? `새 레시피: ${got.map((r) => ITEMS[r].name).join(', ')}` : '이미 아는 레시피였다.';
     } else {
       msg = s.useOutside(id);
-      if (!msg) { msg = '지금은 쓸 수 없어요.'; bad = true; }
+      if (!msg) { msg = '지금은 쓸 수 없어요.'; bad = true; } else sfx('heal');
     }
     this.game.events.emit('state-changed');
     this.render(msg, bad);

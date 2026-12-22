@@ -3,6 +3,7 @@ import { makeArt } from '../art.js';
 import { loadArt, setupArtFilters } from '../sprites.js';
 import { makeUiTextures, UI_FONT } from '../ui.js';
 import { uiLayer } from '../dom.js';
+import { initSound } from '../sound.js';
 
 export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
@@ -17,6 +18,7 @@ export class BootScene extends Phaser.Scene {
     setupArtFilters(this);
     makeUiTextures(this);
     uiLayer(this.game);
+    initSound();
     const preview = new URLSearchParams(window.location.search).has('heroine');
     // UI 글꼴(Pretendard, SIL OFL 1.1)을 다 받은 뒤 시작해야 캔버스 글자도 제 글꼴로 그려진다
     const fonts = [`600 16px "${UI_FONT}"`, `800 16px "${UI_FONT}"`].map((f) => document.fonts.load(f, '가A'));

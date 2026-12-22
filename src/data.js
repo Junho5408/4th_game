@@ -14,9 +14,9 @@ export const SEASONS = [
 ];
 // 계절 시험: 25, 50, 75일째 밤. 스탯 합계 목표와 보상
 export const SEASON_TRIALS = {
-  25: { need: 120, reward: { potion: 2, ether: 1 }, lamp: 2 },
-  50: { need: 190, reward: { hipotion: 2, guardcharm: 1 }, lamp: 3 },
-  75: { need: 260, reward: { hipotion: 3, speedcharm: 1 }, lamp: 4 },
+  25: { need: 110, reward: { potion: 2, ether: 1 }, lamp: 2 },
+  50: { need: 170, reward: { hipotion: 2, guardcharm: 1 }, lamp: 3 },
+  75: { need: 240, reward: { hipotion: 3, speedcharm: 1 }, lamp: 4 },
 };
 
 export const STATS = {
@@ -40,11 +40,16 @@ export const TRAININGS = [
 ];
 export const TRAIN_AP = 2;
 export const TRAIN_MULT = 2;
-// 스탯이 높을수록 오르는 폭이 줄어든다: 기본 상승 = TRAIN_K / (스탯 + 10)
-export const TRAIN_K = 44;
+// 스탯이 높을수록 오르는 폭이 줄어든다: 기본 상승 = TRAIN_K / (스탯 + 10).
+// 1에 못 미친 몫은 버리지 않고 쌓아 두었다가 1이 되면 오른다.
+export const TRAIN_K = 10;
+// 수련 한계: 혼자 하는 수련만으로는 이 값까지만 오른다 (영약, 요리, 깨달음은 한계를 넘는다).
+// 수문장을 이기거나 의뢰를 끝내면 한계가 올라간다.
+export const TRAIN_CAP = { base: 26, guardian: 10, quest: 0.5, questMax: 10 };
 
 // kind: mat 재료, use 전투/회복 소모품, perm 마시면 영구 강화, part 등불 부품, sell 판매용, food 요리, book 마법서
-// price: 마을에서 파는 값 (사는 값은 2배)
+// price: 마을에서 파는 값 (사는 값은 2배).
+// max: 처음에 효과를 볼 수 있는 횟수. grow: 수문장을 이길 때마다 늘어나는 횟수
 export const ITEMS = {
   herb: { name: '약초', kind: 'mat', price: 2, color: 0x7ccf5b },
   water: { name: '맑은 물', kind: 'mat', price: 1, color: 0x6fb2e6 },
@@ -69,19 +74,19 @@ export const ITEMS = {
   potion: { name: '회복약', kind: 'use', price: 8, desc: 'HP 60 회복' },
   hipotion: { name: '고급 회복약', kind: 'use', price: 20, desc: 'HP 150 회복' },
   ether: { name: '기력약', kind: 'use', price: 10, desc: 'MP 30 회복' },
-  bomb: { name: '안개폭탄', kind: 'use', price: 10, desc: '안개 피해 40' },
-  icebottle: { name: '얼음병', kind: 'use', price: 16, desc: '피해 30 + 적 3턴 느려짐' },
+  bomb: { name: '안개폭탄', kind: 'use', price: 10, desc: '안개 피해 40 이상 (지능만큼 더)' },
+  icebottle: { name: '얼음병', kind: 'use', price: 16, desc: '피해 30 이상 + 적 3턴 느려짐' },
   venom: { name: '독병', kind: 'use', price: 16, desc: '적을 4턴 동안 중독' },
   guardcharm: { name: '방어 부적', kind: 'use', price: 18, desc: '3턴 동안 받는 피해 절반' },
   speedcharm: { name: '속도 부적', kind: 'use', price: 18, desc: '바로 한 번 더 행동' },
-  vitalis: { name: '체력의 물약', kind: 'perm', price: 0, desc: '체력 영구 +3', stat: 'vit' },
-  manalis: { name: '등불의 물약', kind: 'perm', price: 0, desc: '마력 영구 +3', stat: 'mag' },
-  sagelis: { name: '지혜의 물약', kind: 'perm', price: 0, desc: '지능 영구 +3', stat: 'int' },
-  windlis: { name: '바람의 물약', kind: 'perm', price: 0, desc: '민첩 영구 +3', stat: 'agi' },
-  senselis: { name: '감각의 물약', kind: 'perm', price: 0, desc: '감각 영구 +3', stat: 'sen' },
-  wick: { name: '등불 심지', kind: 'part', price: 0, desc: '등불 공격력 영구 +3', lamp: 3 },
-  lampshade: { name: '등불갓', kind: 'part', price: 0, desc: '등불 공격력 +5, 마법 위력 +10%', lamp: 5, spell: 0.1 },
-  lampcore: { name: '등불 심장', kind: 'part', price: 0, desc: '등불 공격력 +8, 마법 위력 +20%', lamp: 8, spell: 0.2 },
+  vitalis: { name: '체력의 물약', kind: 'perm', price: 0, max: 2, grow: 1, desc: '체력 영구 +2', stat: 'vit' },
+  manalis: { name: '등불의 물약', kind: 'perm', price: 0, max: 2, grow: 1, desc: '마력 영구 +2', stat: 'mag' },
+  sagelis: { name: '지혜의 물약', kind: 'perm', price: 0, max: 2, grow: 1, desc: '지능 영구 +2', stat: 'int' },
+  windlis: { name: '바람의 물약', kind: 'perm', price: 0, max: 2, grow: 1, desc: '민첩 영구 +2', stat: 'agi' },
+  senselis: { name: '감각의 물약', kind: 'perm', price: 0, max: 2, grow: 1, desc: '감각 영구 +2', stat: 'sen' },
+  wick: { name: '등불 심지', kind: 'part', price: 0, max: 2, grow: 1, desc: '등불 공격력 영구 +2', lamp: 2 },
+  lampshade: { name: '등불갓', kind: 'part', price: 0, max: 1, grow: 0.5, desc: '등불 공격력 +4, 마법 위력 +10%', lamp: 4, spell: 0.1 },
+  lampcore: { name: '등불 심장', kind: 'part', price: 0, max: 1, grow: 0.34, desc: '등불 공격력 +6, 마법 위력 +15%', lamp: 6, spell: 0.15 },
   sachet: { name: '향주머니', kind: 'sell', price: 22, desc: '마을에서 잘 팔림' },
   dye: { name: '숲 염료', kind: 'sell', price: 30, desc: '마을에서 잘 팔림' },
   cookie: { name: '정령 과자', kind: 'gift', price: 12, desc: '동료 정령 호감도 +8' },
@@ -151,27 +156,44 @@ export const ELEMENTS = { flame: '불꽃', moss: '이끼', mist: '안개' };
 export const BEATS = { flame: 'moss', moss: 'mist', mist: 'flame' };
 
 // rig: 전투 리그 그림 (live2d.js). 그림이 없으면 픽셀 그림 / 색 입힌 임시 그림.
+// trait: 몬스터마다 다른 버릇. 계산은 combat.js, 보여 주기는 scenes/Battle.js
+export const TRAITS = {
+  thorns: { name: '가시', desc: '등불로 치면 나도 다쳐요. 마법이나 병이 좋아요.' },
+  shell: { name: '껍데기', desc: '숨으면 피해가 절반이에요. 그동안 방어하거나 회복하세요.' },
+  manaburn: { name: '마력 태우기', desc: '맞으면 MP도 줄어요. 빨리 끝내세요.' },
+  leech: { name: '흡혈', desc: '때린 만큼 HP를 채워요. 안개나 방어로 막으세요.' },
+  charge: { name: '힘 모으기', desc: '힘을 모은 다음 공격은 2배예요. 방어하세요.' },
+  rage: { name: '불씨 폭주', desc: 'HP가 줄면 거세져요. 큰 마법으로 끝내세요.' },
+};
 export const MONSTERS = {
-  slime: { name: '이슬 젤리', hp: 34, atk: 7, def: 1, spd: 8, drop: 'jelly', tint: 0x7fd6c2, element: 'mist', exp: 2 },
-  wisp: { name: '길 잃은 도깨비불', hp: 55, atk: 12, def: 2, spd: 14, drop: 'dust', tint: 0xf5d36b, element: 'flame', exp: 2 },
-  shroom: { name: '심술 버섯', hp: 75, atk: 14, def: 5, spd: 7, drop: 'mushroom', tint: 0xc9785a, element: 'moss', exp: 2 },
+  slime: { name: '이슬 젤리', hp: 50, atk: 10, def: 2, spd: 8, drop: 'jelly', tint: 0x7fd6c2, element: 'mist', exp: 1 },
+  hedgehog: { name: '꽃가시 고슴도치', hp: 62, atk: 12, def: 4, spd: 9, drop: 'herb', tint: 0x7fae5a, element: 'moss', exp: 1, trait: 'thorns' },
+  crab: { name: '달소라 집게', hp: 70, atk: 13, def: 5, spd: 7, drop: 'water', tint: 0x7fd0d8, element: 'mist', exp: 1, trait: 'shell' },
+  wisp: { name: '길 잃은 도깨비불', hp: 72, atk: 16, def: 3, spd: 13, drop: 'dust', tint: 0xf5d36b, element: 'flame', exp: 1 },
+  shroom: { name: '심술 버섯', hp: 130, atk: 24, def: 9, spd: 11, drop: 'mushroom', tint: 0xc9785a, element: 'moss', exp: 2 },
+  tome: { name: '굶주린 마법책', hp: 120, atk: 25, def: 8, spd: 16, drop: 'dust', tint: 0xa84a3a, element: 'flame', exp: 2, trait: 'manaburn' },
+  bat: { name: '수정 박쥐', hp: 110, atk: 23, def: 7, spd: 20, drop: 'crystal', tint: 0x6a5aa8, element: 'mist', exp: 2, trait: 'leech' },
   turtle: {
-    name: '수문장 돌거북', hp: 180, atk: 16, def: 8, spd: 6, drop: 'stone', tint: 0x8c8f7a, boss: true, element: 'moss', exp: 4,
+    name: '수문장 돌거북', hp: 500, atk: 31, def: 9, spd: 12, drop: 'stone', tint: 0x8c8f7a, boss: true, element: 'moss', exp: 3,
   },
-  toad: { name: '안개 두꺼비', hp: 120, atk: 20, def: 8, spd: 10, drop: 'bane', tint: 0x7f9fb0, element: 'mist', exp: 3 },
-  moth: { name: '등불 나방', hp: 95, atk: 24, def: 5, spd: 22, drop: 'wing', tint: 0xe8c070, element: 'flame', exp: 3 },
+  toad: { name: '안개 두꺼비', hp: 220, atk: 36, def: 14, spd: 15, drop: 'bane', tint: 0x7f9fb0, element: 'mist', exp: 2 },
+  moth: { name: '등불 나방', hp: 180, atk: 38, def: 11, spd: 24, drop: 'wing', tint: 0xe8c070, element: 'flame', exp: 2 },
+  sentinel: { name: '이끼 석상', hp: 280, atk: 38, def: 19, spd: 12, drop: 'stone', tint: 0x8a9a7a, element: 'moss', exp: 3, trait: 'charge' },
   fox: {
-    name: '수문장 늪안개 여우', hp: 380, atk: 28, def: 12, spd: 20, drop: 'crystal', tint: 0xc4d4ff, boss: true, element: 'mist', exp: 5,
+    name: '수문장 늪안개 여우', hp: 1150, atk: 62, def: 17, spd: 28, drop: 'crystal', tint: 0xc4d4ff, boss: true, element: 'mist', exp: 4,
   },
-  rootling: { name: '뿌리 꼬마', hp: 200, atk: 32, def: 16, spd: 12, drop: 'sap', tint: 0xb08a5a, element: 'moss', exp: 4 },
-  shade: { name: '등불 먹는 그림자', hp: 170, atk: 38, def: 10, spd: 24, drop: 'gloom', tint: 0x5a4a80, element: 'mist', exp: 4 },
+  rootling: { name: '뿌리 꼬마', hp: 380, atk: 62, def: 25, spd: 20, drop: 'sap', tint: 0xb08a5a, element: 'moss', exp: 3 },
+  shade: { name: '등불 먹는 그림자', hp: 330, atk: 66, def: 19, spd: 30, drop: 'gloom', tint: 0x5a4a80, element: 'mist', exp: 3 },
+  beetle: { name: '불씨 딱정벌레', hp: 420, atk: 62, def: 28, spd: 17, drop: 'seed', tint: 0xd06a2a, element: 'flame', exp: 3, trait: 'rage' },
   oldtree: {
-    name: '수문장 잠든 고목', hp: 720, atk: 40, def: 20, spd: 11, drop: 'sap', tint: 0x9a7a4a, boss: true, element: 'moss', exp: 6,
+    name: '수문장 잠든 고목', hp: 2400, atk: 102, def: 28, spd: 28, drop: 'sap', tint: 0x9a7a4a, boss: true, element: 'moss', exp: 5,
   },
   heartkeeper: {
-    name: '숲의 심장지기', hp: 1100, atk: 52, def: 24, spd: 18, drop: 'seed', tint: 0xffc46b, boss: true, element: 'flame', exp: 8, final: true,
+    name: '숲의 심장지기', hp: 4200, atk: 146, def: 36, spd: 42, drop: 'seed', tint: 0xffc46b, boss: true, element: 'flame', exp: 6, final: true,
   },
 };
+// 이길 때마다 쌓이는 전투 경험 (스탯 하나에, 수련 한계까지)
+export const FIGHT_EXP = 0.15;
 
 // 마법. element 상성이 맞으면 1.5배, 밀리면 0.7배.
 // learn: 'start' 처음부터, 'book' 마법서, 'light'/'shadow' 성향이 30 이상이면 저절로 깨닫는다, 'contract' 늪 여우와 계약
@@ -203,20 +225,22 @@ export const SPIRITS = {
 };
 export const BOND_MAX = 100;
 
-// 마을 의뢰: 물건을 가져다주면 돈, 빛 성향, 마을 신뢰를 얻는다. 매일 아침 게시판에 3개.
+// 마을 의뢰: 물건을 가져다주면 돈, 빛 성향, 마을 신뢰를 얻는다. 게시판은 사흘마다 새로 붙는다 (3개).
+// open: 그 수문장을 이겨 재료를 구할 수 있게 된 뒤에만 붙는다.
+export const BOARD_DAYS = 3;
 export const QUESTS = [
   { id: 'q_potion', text: '약방 할머니: 회복약이 떨어졌어요', need: { potion: 2 }, coin: 30 },
   { id: 'q_herb', text: '꼬마 하나: 약초로 화관을 만들래요', need: { herb: 4 }, coin: 16 },
   { id: 'q_twig', text: '대장간: 불쏘시개용 나뭇가지', need: { twig: 5 }, coin: 14 },
-  { id: 'q_ether', text: '야간 경비: 졸음을 쫓을 기력약', need: { ether: 2 }, coin: 36 },
+  { id: 'q_ether', text: '야간 경비: 졸음을 쫓을 기력약', need: { ether: 2 }, coin: 36, open: 'turtle' },
   { id: 'q_sachet', text: '찻집 주인: 손님용 향주머니', need: { sachet: 1 }, coin: 40 },
-  { id: 'q_mush', text: '식당: 수프에 넣을 버섯', need: { mushroom: 3 }, coin: 24 },
+  { id: 'q_mush', text: '식당: 수프에 넣을 버섯', need: { mushroom: 3 }, coin: 24, open: 'turtle' },
   { id: 'q_bomb', text: '사냥꾼: 늑대 쫓을 안개폭탄', need: { bomb: 2 }, coin: 40 },
-  { id: 'q_dye', text: '재단사: 숲 염료로 옷감을', need: { dye: 1 }, coin: 50 },
-  { id: 'q_hipotion', text: '마을 의원: 중환자용 고급 회복약', need: { hipotion: 1 }, coin: 55 },
-  { id: 'q_crystal', text: '유리공방: 안개 결정 견본', need: { crystal: 2 }, coin: 40 },
-  { id: 'q_guard', text: '순례자: 길 떠나기 전 방어 부적', need: { guardcharm: 1 }, coin: 45 },
-  { id: 'q_cookie', text: '아이들: 정령에게 줄 과자 만들기', need: { cookie: 2 }, coin: 35 },
+  { id: 'q_dye', text: '재단사: 숲 염료로 옷감을', need: { dye: 1 }, coin: 50, open: 'fox' },
+  { id: 'q_hipotion', text: '마을 의원: 중환자용 고급 회복약', need: { hipotion: 1 }, coin: 55, open: 'oldtree' },
+  { id: 'q_crystal', text: '유리공방: 안개 결정 견본', need: { crystal: 2 }, coin: 40, open: 'turtle' },
+  { id: 'q_guard', text: '순례자: 길 떠나기 전 방어 부적', need: { guardcharm: 1 }, coin: 45, open: 'turtle' },
+  { id: 'q_cookie', text: '아이들: 정령에게 줄 과자 만들기', need: { cookie: 2 }, coin: 35, open: 'turtle' },
   { id: 'q_season', text: '촌장: 제철 재료로 잔치 준비', need: { season: 3 }, coin: 30 },
 ];
 // 마을 상점에서 파는 것: [아이템, 값]
@@ -225,11 +249,11 @@ export const SHOP = [
   ['rbook_1', 60], ['rbook_2', 90],
 ];
 
-// 등불 일지: 잠들기 전 하루를 한 줄로 기록. 고른 것에 따라 작은 보너스와 성향.
+// 등불 일지: 잠들기 전 하루를 한 줄로 기록. gain 은 수련처럼 쌓이는 몫(1이 되면 오른다), light/shadow 는 성향.
 export const JOURNAL = [
-  { text: '오늘 배운 것을 적는다', gain: { int: 1 } },
+  { text: '오늘 배운 것을 적는다', gain: { int: 0.5 } },
   { text: '숲과 사람들에게 고마운 일을 적는다', light: 2 },
-  { text: '더 강해지고 싶은 마음을 적는다', shadow: 2, gain: { vit: 1 } },
+  { text: '더 강해지고 싶은 마음을 적는다', shadow: 2, gain: { vit: 0.5 } },
 ];
 
 export const ENDINGS = {
@@ -256,5 +280,6 @@ export const ENDINGS = {
 };
 // 엔딩 조건 (위에서부터 먼저 맞는 것)
 export const ARCHWITCH_STAT_TOTAL = 360;
+export const ARCHWITCH_QUESTS = 8; // 마을 사람들의 믿음도 있어야 이끼등불의 이름을 물려받는다
 export const APOTHECARY_QUESTS = 12;
 export const MISTLORD_SHADOW = 40;

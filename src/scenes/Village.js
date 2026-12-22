@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
-import { ITEMS, QUESTS, SHOP } from '../data.js';
+import { ITEMS, QUESTS, SHOP, BOARD_DAYS } from '../data.js';
 import {
   mount, h, icon, panelEl, actRow, itemArt, keyNav, btn,
 } from '../dom.js';
+import { music, sfx } from '../sound.js';
+import { tellStory } from './Story.js';
 
 const PAGE = 12;
 
@@ -18,9 +20,11 @@ export class VillageScene extends Phaser.Scene {
     const s = this.state;
     this.root = mount(this, 'village-root');
     this.nav = keyNav(this, this.root, { back: () => this.leave(), columns: 1 });
+    music('village');
     s.refreshBoard();
     this.game.events.emit('state-changed');
     this.render('마을 사람들이 반갑게 맞아 준다.');
+    tellStory(this, 'village');
   }
 
   render(msg = '', bad = false) {
@@ -60,7 +64,7 @@ export class VillageScene extends Phaser.Scene {
 
   renderBoard() {
     const s = this.state;
-    if (!s.board.length) return h('div', { class: 'muted', style: { padding: '40px 0', textAlign: 'center' } }, '오늘 의뢰는 다 끝냈어요. 내일 새 의뢰가 붙어요.');
+    if (!s.board.length) return h('div', { class: 'muted', style: { padding: '40px 0', textAlign: 'center' } }, '의뢰를 다 끝냈어요. ' + `${s.boardDay + BOARD_DAYS}일째에 새 의뢰가 붙어요.`);
     return h('div', { class: 'list' }, s.board.map((qid) => {
       const q = QUESTS.find((x) => x.id === qid);
       const ok = s.hasAll(q.need);
@@ -80,7 +84,11 @@ export class VillageScene extends Phaser.Scene {
             if (r.recipe) m += ` 답례로 레시피를 배웠다: ${ITEMS[r.recipe].name}`;
             s.checkAlignSpells().forEach((sp) => { m += ` 새 마법을 깨달았다: ${sp.name}`; });
             this.game.events.emit('state-changed');
+            sfx(r.recipe ? 'learn' : 'coin');
+            if (r.cap) m += ' 수련 한계 +1!';
             this.render(m);
+            if (s.questsDone >= 8) tellStory(this, 'trust8');
+            else if (s.questsDone >= 4) tellStory(this, 'trust4');
           }, { cls: ok ? 'gold small' : 'small', disabled: !ok, key: `q-${qid}` })));
     }));
   }
@@ -99,6 +107,7 @@ export class VillageScene extends Phaser.Scene {
         onClick: () => {
           s.removeItem(id);
           s.coin += it.price;
+          sfx('coin');
           this.game.events.emit('state-changed');
           this.render(`${it.name}을(를) ${it.price}냥에 팔았다.`);
         },
@@ -124,6 +133,7 @@ export class VillageScene extends Phaser.Scene {
         cost: h('span', { class: `chipc ${s.coin < cost ? 'lack' : ''}` }, icon('coin', 'tiny'), `${cost}냥`),
         onClick: () => {
           s.coin -= cost;
+          sfx('coin');
           s.addItem(id);
           this.game.events.emit('state-changed');
           this.render(`${it.name}을(를) 샀다.${it.kind === 'rbook' ? ' 오두막 가방에서 읽을 수 있어요.' : ''}`);

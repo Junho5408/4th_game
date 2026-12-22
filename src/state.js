@@ -1,7 +1,7 @@
 import {
   BASE_AP, DAY_LIMIT, STATS, ITEMS, RECIPES, GATHER_REGROW_DAYS, SEASONS, SEASON_DAYS,
-  SEASON_TRIALS, SPELLS, SPIRITS, BOND_MAX, QUESTS, TRAIN_K, ALIGN_SPELL_AT,
-  ARCHWITCH_STAT_TOTAL, APOTHECARY_QUESTS, MISTLORD_SHADOW, ZONES,
+  SEASON_TRIALS, SPELLS, SPIRITS, BOND_MAX, QUESTS, BOARD_DAYS, TRAIN_K, TRAIN_CAP, ALIGN_SPELL_AT,
+  FIGHT_EXP, ARCHWITCH_STAT_TOTAL, ARCHWITCH_QUESTS, APOTHECARY_QUESTS, MISTLORD_SHADOW, ZONES,
 } from './data.js';
 import { GATHER } from './maps.js';
 
@@ -55,6 +55,10 @@ export class GameState {
     this.boardDay = 0;
     this.trials = {};
     this.journal = 0;
+    this.practice = {}; // 스탯별로 아직 1이 안 된 수련 몫 (0~1)
+    this.doses = {}; // 영약과 등불 부품을 쓴 횟수
+    this.story = {}; // 본 이야기 장면 (story.js)
+    this.marks = {}; // 해 본 일 (goals.js 의 첫 목표)
     this.buffs = {};
     this.hp = this.maxHp;
     this.mp = this.maxMp;
@@ -149,22 +153,48 @@ export class GameState {
       out.push([node.rare, 1]);
     }
     this.regrow[`${zone}:${index}`] = this.day + GATHER_REGROW_DAYS;
+    this.marks.gather = true;
     return out;
+  }
+
+  get guardianCount() { return Object.keys(this.guardians).filter((k) => this.guardians[k]).length; }
+
+  // 수련 한계: 수문장과 의뢰로 올라간다
+  get trainCap() {
+    return TRAIN_CAP.base + TRAIN_CAP.guardian * this.guardianCount + Math.min(TRAIN_CAP.questMax, Math.floor(TRAIN_CAP.quest * this.questsDone));
+  }
+
+  // 스탯 몫을 쌓는다. 1이 될 때마다 실제로 오르고, 한계에 닿으면 멈춘다. 오른 값을 돌려준다.
+  addPractice(stat, amount) {
+    const room = Math.max(0, this.trainCap - this.stats[stat]);
+    if (!room) { this.practice[stat] = 0; return 0; }
+    const sum = (this.practice[stat] || 0) + amount;
+    const gain = Math.min(room, Math.floor(sum + 1e-9));
+    this.stats[stat] += gain;
+    this.practice[stat] = gain === room ? 0 : sum - gain;
+    return gain;
   }
 
   // 수련: 스탯이 높을수록 상승 폭이 줄고, 체력이 30% 미만이면 절반. 파이 버프는 1.5배.
   trainCost() { return Math.round(this.maxHp * 0.12); }
 
+  trainAmount(stat, mult) {
+    const tired = this.hp < this.maxHp * 0.3;
+    return (TRAIN_K / (this.stats[stat] + 10)) * mult * (this.buffs.train ? 1.5 : 1) * (tired ? 0.5 : 1);
+  }
+
   train(stat, mult) {
     const tired = this.hp < this.maxHp * 0.3;
-    const base = TRAIN_K / (this.stats[stat] + 10);
-    const buff = this.buffs.train ? 1.5 : 1;
-    const raw = base * mult * buff * (tired ? 0.5 : 1);
-    // 소수점은 확률로 올림 (스탯이 높아져도 가끔 오른다)
-    const gain = Math.max(1, Math.floor(raw) + (Math.random() < raw % 1 ? 1 : 0));
-    this.stats[stat] += gain;
+    const gain = this.addPractice(stat, this.trainAmount(stat, mult));
     this.hp = Math.max(1, this.hp - this.trainCost());
-    return { gain, tired };
+    this.marks.train = true;
+    return { gain, tired, capped: this.stats[stat] >= this.trainCap, part: this.practice[stat] || 0 };
+  }
+
+  // 전투 경험: 이길 때마다 가장 낮은 전투 스탯에 조금씩 쌓인다
+  fightExp(exp) {
+    const stat = ['vit', 'int', 'agi'].sort((a, b) => this.stats[a] - this.stats[b])[0];
+    return { stat, gain: this.addPractice(stat, exp * FIGHT_EXP) };
   }
 
   knows(out) { return this.knownRecipes.includes(out); }
@@ -177,7 +207,12 @@ export class GameState {
     return true;
   }
 
-  canCraft(recipe) { return this.hasAll(recipe.need); }
+  // 영약과 부품은 정해진 횟수까지만 듣는다. 수문장을 이기면 더 받아들일 수 있다.
+  doseMax(out) { const it = ITEMS[out]; return it.max ? Math.floor(it.max + (it.grow || 0) * this.guardianCount) : Infinity; }
+
+  dosesLeft(out) { return Math.max(0, this.doseMax(out) - (this.doses[out] || 0)); }
+
+  canCraft(recipe) { return this.dosesLeft(recipe.out) > 0 && this.hasAll(recipe.need); }
 
   // 재료 묶음으로 레시피 찾기 (실험)
   static findRecipe(need) {
@@ -198,14 +233,18 @@ export class GameState {
     const item = ITEMS[recipe.out];
     const bonus = grade === 'S' ? 2 : grade === 'A' ? 1 : 0;
     const learned = this.learnRecipe(recipe.out);
+    if (item.max) this.doses[recipe.out] = (this.doses[recipe.out] || 0) + 1;
+    this.marks.craft = true;
     let effect = '';
     if (item.kind === 'perm') {
-      this.stats[item.stat] += 3 + bonus;
-      effect = `${STATS[item.stat].name} +${3 + bonus}`;
+      const up = 2 + (grade === 'S' ? 1 : 0);
+      this.stats[item.stat] += up;
+      effect = `${STATS[item.stat].name} +${up}`;
     } else if (item.kind === 'part') {
-      this.lampAtk += item.lamp + bonus;
+      const up = item.lamp + (grade === 'S' ? 1 : 0);
+      this.lampAtk += up;
       this.spellBonus += item.spell || 0;
-      effect = `등불 공격력 +${item.lamp + bonus}${item.spell ? `, 마법 위력 +${Math.round(item.spell * 100)}%` : ''}`;
+      effect = `등불 공격력 +${up}${item.spell ? `, 마법 위력 +${Math.round(item.spell * 100)}%` : ''}`;
     } else {
       this.addItem(recipe.out, 1 + bonus);
       effect = `${item.name} ${1 + bonus}개`;
@@ -275,6 +314,14 @@ export class GameState {
     return got;
   }
 
+  // 등불 일지 한 줄. 오른 스탯을 돌려준다.
+  writeJournal(j) {
+    const up = Object.entries(j.gain || {}).map(([k, n]) => [k, this.addPractice(k, n)]).filter(([, n]) => n);
+    this.addAlign(j.light || 0, j.shadow || 0);
+    this.journal += 1;
+    return up;
+  }
+
   addAlign(light = 0, shadow = 0) {
     this.light += light;
     this.shadow += shadow;
@@ -298,10 +345,10 @@ export class GameState {
 
   get partnerOut() { return this.partner && !this.errand ? this.partner : null; }
 
-  // 마을 게시판: 하루에 한 번 의뢰 3개를 새로 붙인다
+  // 마을 게시판: 사흘에 한 번 의뢰 3개를 새로 붙인다
   refreshBoard() {
-    if (this.boardDay === this.day && this.board.length) return;
-    const pool = QUESTS.map((q) => q.id);
+    if (this.boardDay && this.day < this.boardDay + BOARD_DAYS) return;
+    const pool = QUESTS.filter((q) => !q.open || this.guardians[q.open]).map((q) => q.id);
     this.board = [];
     while (this.board.length < 3 && pool.length) {
       this.board.push(pool.splice(rand(pool.length), 1)[0]);
@@ -312,6 +359,7 @@ export class GameState {
   completeQuest(qid) {
     const q = QUESTS.find((x) => x.id === qid);
     if (!q || !this.hasAll(q.need)) return null;
+    const cap = this.trainCap;
     this.takeAll(q.need);
     this.coin += q.coin;
     this.questsDone += 1;
@@ -326,7 +374,7 @@ export class GameState {
         this.learnRecipe(recipe);
       }
     }
-    return { q, recipe };
+    return { q, recipe, cap: this.trainCap > cap };
   }
 
   // 잠들기: 다음 날로. 정령 심부름 결과, 계절 시험 결과를 돌려준다.
@@ -391,7 +439,7 @@ export class GameState {
 
   ending() {
     const bondMax = Object.values(this.bonds).some((b) => b >= BOND_MAX);
-    if (this.guardians.heartkeeper && this.statTotal >= ARCHWITCH_STAT_TOTAL) return 'archwitch';
+    if (this.guardians.heartkeeper && this.statTotal >= ARCHWITCH_STAT_TOTAL && this.questsDone >= ARCHWITCH_QUESTS) return 'archwitch';
     if (this.contract && this.shadow >= MISTLORD_SHADOW && this.shadow > this.light) return 'mistlord';
     if (this.questsDone >= APOTHECARY_QUESTS && this.light > this.shadow) return 'apothecary';
     if (bondMax) return 'spiritfriend';
@@ -418,6 +466,12 @@ export class GameState {
     // 첫 버전 저장 파일은 guardianBeaten 하나만 있었다 (지금은 getter 라 그대로 넣으면 안 됨)
     const { guardianBeaten, ...data } = JSON.parse(raw);
     const s = Object.assign(new GameState(), data);
+    // 이야기가 생기기 전의 저장: 이미 지나온 일은 본 것으로 친다
+    if (!data.story) {
+      s.story = { opening: true, village: s.questsDone > 0 };
+      Object.keys(s.visited).forEach((z) => { s.story[z] = true; });
+      Object.keys(s.guardians).forEach((g) => { s.story[g] = true; s.story[`${g}_win`] = true; });
+    }
     if (guardianBeaten !== undefined && !data.guardians) s.guardians = { turtle: !!guardianBeaten };
     return s;
   }

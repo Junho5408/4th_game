@@ -17,7 +17,7 @@ rio = Image.open(ROOT / 'art/rio-canva/base_full.png').convert('RGBA')
 rio.crop((330, 200, 820, 690)).resize((256, 256), Image.LANCZOS).save(OUT / 'rio_portrait.webp', quality=90)
 
 # 머리가 위쪽에 있지 않은 것은 잘라낼 정사각형의 세로 위치(0~1)를 따로 준다
-FOCUS = {'turtle': 0.35, 'heartkeeper': 0.05, 'oldtree': 0.0, 'fox': 0.0}
+FOCUS = {'turtle': 0.35, 'heartkeeper': 0.05, 'oldtree': 0.0, 'fox': 0.0, 'hedgehog': 0.0, 'crab': 0.1, 'bat': 0.5, 'beetle': 0.0}
 for src in sorted((ROOT / 'art/monsters-canva').glob('*.png')):
     im = Image.open(src).convert('RGBA')
     l, t, r, b = im.getbbox()
@@ -31,3 +31,9 @@ for src in sorted((ROOT / 'art/monsters-canva').glob('*.png')):
         box = (l, y0, l + side, y0 + side)
     im.crop(box).resize((128, 128), Image.LANCZOS).save(OUT / f'token_{src.stem}.webp', quality=90)
     print(src.stem, box)
+
+# 이야기 장면의 얼굴 그림과 여는 그림
+STORY = ROOT / 'art/story-canva'
+for name in ('teacher', 'hana', 'elder'):
+    Image.open(STORY / f'{name}.png').convert('RGB').resize((256, 256), Image.LANCZOS).save(OUT / f'face_{name}.webp', quality=90)
+Image.open(STORY / 'opening.png').convert('RGB').resize((1440, 960), Image.LANCZOS).save(OUT / 'story_opening.webp', quality=86)
