@@ -7,4 +7,4 @@
 | opening.png | 첫 장면 | MAHeagdncgY |
 | teacher.png | 스승 하람 | MAHeaqeuahk |
 | hana.png | 하나 | MAHeaqxSE-c |
-| elder.png | 마을 어른 | MAHeah965-I |
+| elder.png | 촌장 | MAHeah965-I |
