@@ -1,9 +1,10 @@
-"""Cuts the Canva-generated Rio art (art/rio-canva) into the 9 rig parts
-used by live2d-test/index.html (10 files: the hat is split in two).
+"""Cuts the Canva-generated Rio art (art/rio-canva) into the rig parts
+used by live2d-test/index.html (the hat is split in two).
 
   back_hair.png  <- hair_back.png (as is)
   body.png       <- body.png with the viewer-right arm removed
   arm.png        <- that arm (sleeve + hand), same canvas as body.png
+  cape_front.png <- the cape over that shoulder, drawn again over the arm, same canvas as body.png
   head.png       <- face_open.png without hair; forehead and irises filled
   front_hair.png <- the hair of face_open.png, same canvas as head.png
   pupil.png      <- both irises of face_open.png, same canvas as head.png
@@ -146,25 +147,70 @@ def cut_body():
     region = poly_mask((h, w), ARM_POLY)
     arm_m = region & (body[..., 3] > 20) & ~green & ~olive
     arm_m = dilate(arm_m, 1) & region & (body[..., 3] > 20) & ~green
+    # the cape outline is dark too, so thin lines get caught in the mask: keep only the solid arm
+    core = Image.fromarray((arm_m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5))
+    seed = np.array(core) > 127
+    grown = seed
+    while True:                       # stay connected to the sleeve and the hand
+        nxt = dilate(grown, 2) & arm_m & dilate(seed, 4)
+        if nxt.sum() == grown.sum():
+            break
+        grown = nxt
+    arm_m = grown
     arm = body.copy()
     arm[~arm_m, 3] = 0
     save(arm, 'arm.png')
-    # fill the hole in the body row by row from the nearest pixel on the left
-    out = body.copy()
-    for y in range(h):
-        xs = np.where(arm_m[y])[0]
-        if len(xs) == 0:
-            continue
-        left = xs.min() - 1
-        while left >= 0 and arm_m[y, left]:
-            left -= 1
-        src = body[y, max(left, 0)].copy()
-        for x in xs:
-            if src[3] > 0:
-                out[y, x] = src
-            else:
-                out[y, x, 3] = 0
-    save(out, 'body.png')
+    save(paint_behind_arm(body, dilate(arm_m, 2)), 'body.png')
+    # the shoulder part of the cape once more, drawn over the arm so a raised arm comes out from under it
+    cape = body.copy()
+    keep = dilate(green, 2) & (body[..., 3] > 20) & poly_mask((h, w), CAPE_FRONT) & ~arm_m
+    cape[~keep, 3] = 0
+    save(cape, 'cape_front.png')
+
+
+CAPE_FRONT = [(372, 30), (420, 0), (480, 60), (560, 240), (500, 236), (440, 150), (392, 96)]
+# what a lifted arm uncovers on body.png: the green edge of the cape, its lining and the side of the dress
+CAPE_EDGE = [(500, 190), (527, 222), (543, 280), (566, 350), (609, 436), (570, 436), (538, 340), (530, 285), (518, 232)]
+CAPE_LINING = [(398, 100), (470, 150), (518, 226), (532, 285), (540, 340), (572, 440), (505, 440), (430, 270), (396, 225)]
+DRESS_SIDE = [(380, 100), (408, 104), (413, 128), (405, 165), (398, 200), (397, 226), (412, 228), (441, 262),
+              (470, 305), (492, 350), (508, 392), (508, 420), (380, 420)]
+
+
+def paint_behind_arm(body, hole):
+    """Repaints the pixels the arm used to cover (3x supersampled so the edges stay smooth)."""
+    h, w = hole.shape
+    k = 3
+    pic = Image.new('RGBA', (w * k, h * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(pic)
+    up = lambda pts: [(x * k, y * k) for x, y in pts]
+    line = (38, 24, 14, 255)
+    d.polygon(up(CAPE_LINING), fill=(84, 62, 26, 255))
+    # soft folds in the lining
+    for x0, x1, tone in ((452, 520, (72, 52, 20, 255)), (490, 548, (98, 74, 34, 255))):
+        d.polygon(up([(x0 - 26, 170), (x0 - 14, 170), (x1 + 8, 440), (x1 - 16, 440)]), fill=tone)
+    pic = pic.filter(ImageFilter.GaussianBlur(7 * k))
+    solid = Image.new('L', pic.size, 0)
+    ImageDraw.Draw(solid).polygon(up(CAPE_LINING), fill=255)
+    pic.putalpha(255)
+    base = Image.new('RGBA', pic.size, (0, 0, 0, 0))
+    base.paste(pic, (0, 0), solid)
+    d = ImageDraw.Draw(base)
+    d.polygon(up(CAPE_EDGE), fill=(16, 96, 76, 255))
+    d.polygon(up([(518, 215), (527, 222), (543, 280), (566, 350), (609, 436), (594, 436), (554, 340), (536, 280)]), fill=(20, 112, 88, 255))
+    d.line(up(CAPE_EDGE[:5]), fill=(12, 22, 20, 255), width=3 * k, joint='curve')
+    d.line(up([(518, 226)] + CAPE_EDGE[7:4:-1]), fill=(12, 34, 28, 255), width=2 * k, joint='curve')
+    d.polygon(up(DRESS_SIDE), fill=(247, 238, 220, 255))
+    d.polygon(up([(398, 200), (397, 226), (412, 228), (441, 262), (470, 305), (492, 350), (508, 392), (508, 420),
+                  (488, 392), (458, 318), (428, 266), (402, 236), (388, 226)]), fill=(228, 211, 184, 255))
+    d.line(up(DRESS_SIDE[1:-1]), fill=line, width=2 * k, joint='curve')
+    pic = np.array(base.resize((w, h), Image.LANCZOS)).astype(float)
+    soft = np.array(Image.fromarray((hole * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))).astype(float) / 255
+    soft = np.where(hole, np.maximum(soft, 0.98), soft * 0.6)[..., None]
+    src = body.astype(float)
+    a0, a1 = src[..., 3:] / 255, pic[..., 3:] / 255
+    alpha = a0 * (1 - soft) + a1 * soft
+    rgb = (src[..., :3] * a0 * (1 - soft) + pic[..., :3] * a1 * soft) / np.maximum(alpha, 1e-4)
+    return np.concatenate([rgb, alpha * 255], -1).clip(0, 255)
 
 
 # brim edge between the top surface and the dark inside of the hat (hat.png 1011x693)

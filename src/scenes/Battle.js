@@ -62,8 +62,10 @@ export class BattleScene extends Phaser.Scene {
     this.over = false;
 
     this.drawBackground(s.zone);
-    this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
-    this.add.ellipse(700, 404, def.boss ? 280 : 190, 40, 0x0b0907, 0.55);
+    this.rioShadow = this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
+    this.foeShadow = this.add.ellipse(700, 404, def.boss ? 280 : 190, 40, 0x0b0907, 0.55);
+    // 체력 막대에 보이는 값. 실제 값은 바로 계산하고, 보이는 값은 맞는 순간에 바뀐다
+    this.shown = { foe: this.enemy.hp, rio: s.hp };
     this.rio = createRio(this, 230, 426, 330);
     this.playerSprite = this.rio ? this.rio.view : this.add.image(250, 340, 'witch').setScale(2.4 * artScale('witch'));
     this.foe = createMonster(this, this.monsterType, 700, 406, HEIGHTS[this.monsterType] || 200);
@@ -77,6 +79,14 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: this.enemySprite, scaleY: this.enemySprite.scaleY * 1.04, duration: 900, yoyo: true, repeat: -1 });
     }
     if (this.spiritId) this.buildSpirit();
+    // 뛰어오르면 그림자가 발밑을 따라가며 작아진다
+    const follow = () => [[this.rio, this.rioShadow], [this.foe, this.foeShadow]].forEach(([a, sh]) => {
+      if (!a || !a.at) return;
+      const up = Math.max(0, a.view.y - a.at.y);
+      sh.setX(a.at.x).setScale(Math.max(0.55, 1 - up / 240)).setAlpha(a.view.alpha * Math.max(0.4, 1 - up / 200));
+    });
+    this.events.on('update', follow);
+    this.events.once('shutdown', () => this.events.off('update', follow));
 
     this.buildUi(def);
     this.lines = [];
@@ -157,14 +167,14 @@ export class BattleScene extends Phaser.Scene {
     if (e.poison > 0) st.push(['중독', '']);
     if (e.charged) st.push(['힘을 모음! 방어하세요', 'warn']);
     const pct = (v, max) => `${(100 * Math.max(0, v)) / Math.max(1, max)}%`;
-    this.ui.efill.style.width = pct(e.hp, e.maxHp);
-    this.ui.echip.style.width = pct(e.hp, e.maxHp);
-    this.ui.ehp.textContent = `HP ${Math.max(0, e.hp)} / ${e.maxHp}`;
+    this.ui.efill.style.width = pct(this.shown.foe, e.maxHp);
+    this.ui.echip.style.width = pct(this.shown.foe, e.maxHp);
+    this.ui.ehp.textContent = `HP ${Math.max(0, this.shown.foe)} / ${e.maxHp}`;
     this.ui.estatus.replaceChildren(...st.map(([t, c]) => h('span', { class: c }, t)));
-    this.ui.pfill.style.width = pct(s.hp, s.maxHp);
-    this.ui.pchip.style.width = pct(s.hp, s.maxHp);
+    this.ui.pfill.style.width = pct(this.shown.rio, s.maxHp);
+    this.ui.pchip.style.width = pct(this.shown.rio, s.maxHp);
     this.ui.mfill.style.width = pct(s.mp, s.maxMp);
-    this.ui.php.textContent = `HP ${s.hp}/${s.maxHp}`;
+    this.ui.php.textContent = `HP ${this.shown.rio}/${s.maxHp}`;
     this.ui.pmp.textContent = `MP ${s.mp}/${s.maxMp}`;
     this.ui.pstatus.replaceChildren(...(this.player.guard > 0 ? [h('span', {}, `방어 부적 ${this.player.guard}`)] : []),
       ...(this.player.defending ? [h('span', {}, '방어 중')] : []));
@@ -191,9 +201,10 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
     if (who === 'p') {
       this.player.defending = false;
+      this.rest();
       this.showMenu();
     } else {
-      this.time.delayedCall(600, () => this.enemyAct());
+      this.time.delayedCall(380, () => this.enemyAct());
     }
   }
 
@@ -321,14 +332,24 @@ export class BattleScene extends Phaser.Scene {
     return m > 1 ? '◎' : m < 1 ? '△' : '';
   }
 
-  hitEnemy(dmg, delay = 0, note = '') {
+  // delay: 맞는 순간(ms). onHit: 그 순간에 함께 할 일 (효과, 기록)
+  hitEnemy(dmg, delay = 0, note = '', onHit = null) {
     this.enemy.hp -= dmg;
+    const left = this.enemy.hp;
     this.time.delayedCall(delay, () => {
+      this.shown.foe = Math.min(this.shown.foe, left);
       if (this.foe) this.foe.play('hurt');
       else this.tweens.add({ targets: this.enemySprite, alpha: 0.3, yoyo: true, duration: 90, repeat: 1 });
       this.popNumber(dmg, 700, 230, note ? 'big' : '', note);
+      if (onHit) onHit();
       this.refresh();
     });
+  }
+
+  // 리오의 HP 막대를 지금 값으로 (맞거나 회복한 순간에 부른다)
+  showRioHp() {
+    this.shown.rio = this.state.hp;
+    this.refresh();
   }
 
   // 피해/회복 숫자. cls: '' 적이 받은 피해, 'hurt' 리오가 받은 피해, 'heal' 회복, 'miss'
@@ -337,22 +358,50 @@ export class BattleScene extends Phaser.Scene {
     if (note) el.appendChild(h('small', {}, note));
   }
 
-  rioPlays(name) { if (this.rio) this.rio.play(name); }
+  // 동작을 시작하고 { hit, end } (ms) 를 돌려준다. 리그를 못 쓰면 짧은 시간으로 대신한다.
+  rioPlays(name, opts) { return this.rio ? this.rio.play(name, opts) : { hit: 170, end: 450 }; }
 
-  endPlayerTurn() {
+  foePlays(name, opts) { return this.foe ? this.foe.play(name, opts) : { hit: 170, end: 400 }; }
+
+  // 효과 층. 리그가 없으면 null
+  get fx() {
+    const a = this.rio || this.foe;
+    return a ? a.overlay.fx : null;
+  }
+
+  // 효과를 놓을 자리들
+  get foeAt() {
+    const tall = this.foe ? this.foe.height : 180;
+    const x = this.enemySprite.x;
+    return { x, y: 406 - tall * 0.46, h: tall, w: this.foe ? this.foe.width : 160 };
+  }
+
+  // 쉬는 자세: 방어 중, 지침(HP 30% 아래), 평소
+  rest() {
+    if (!this.rio) return;
+    const s = this.state;
+    this.rio.stance = this.player.defending ? 'guard' : s.hp < s.maxHp * 0.3 ? 'tired' : 'idle';
+  }
+
+  // wait: 리오의 동작이 끝날 때까지 기다리는 시간(ms)
+  endPlayerTurn(wait = 0) {
     this.clearMenu();
     this.refresh();
+    if (wait) { this.time.delayedCall(wait, () => this.endPlayerTurn()); return; }
+    this.rest();
     if (this.enemy.hp <= 0) { this.win(); return; }
     if (this.spiritId) {
-      this.time.delayedCall(420, () => {
+      this.time.delayedCall(120, () => {
         this.spiritAct();
         this.refresh();
-        if (this.enemy.hp <= 0) { this.win(); return; }
-        this.time.delayedCall(450, () => this.nextTurn());
+        this.time.delayedCall(620, () => {
+          if (this.enemy.hp <= 0) this.win();
+          else this.nextTurn();
+        });
       });
       return;
     }
-    this.time.delayedCall(450, () => this.nextTurn());
+    this.time.delayedCall(200, () => this.nextTurn());
   }
 
   // 동료 정령: 교감과 호감도가 높을수록 세다
@@ -362,8 +411,10 @@ export class BattleScene extends Phaser.Scene {
     const bond = s.bonds[this.spiritId] || 0;
     const power = s.stats.emp * 0.7 + bond * 0.15;
     this.spiritCharge += 20 + s.stats.emp / 4 + bond / 10;
-    if (this.spiritView) this.tweens.add({ targets: this.spiritView, x: 520, duration: 180, yoyo: true });
-    if (this.spiritCharge >= 100) {
+    const special = this.spiritCharge >= 100;
+    if (this.spiritView && !(special && sp.special.kind === 'heal')) this.spiritDash();
+    const spark = (power2) => () => this.fx && this.fx.strike(this.foeAt.x - 30, this.foeAt.y, power2);
+    if (special) {
       this.spiritCharge = 0;
       const sk = sp.special;
       if (sk.kind === 'heal') {
@@ -371,101 +422,184 @@ export class BattleScene extends Phaser.Scene {
         s.hp = Math.min(s.maxHp, s.hp + Math.round(s.maxHp * sk.power));
         this.log(`${sp.name}의 ${sk.name}! HP +${s.hp - before}`);
         this.popNumber(`+${s.hp - before}`, 230, 220, 'heal');
+        if (this.fx) this.fx.heal(230, 424, 300);
+        this.showRioHp();
         return;
       }
       const dmg = Math.max(1, Math.round(power * sk.power * elementMult(sk.element, this.enemy.element) * rand(0.9, 1.1)));
-      this.hitEnemy(dmg, 150);
+      this.hitEnemy(dmg, 300, '', spark(1.3));
       let msg = `${sp.name}의 ${sk.name}! ${dmg} 피해.`;
       if (sk.kind === 'bind') { this.enemy.slow = 2; msg += ' 적이 갇혀 느려졌다.'; }
       this.log(msg);
       return;
     }
     const dmg = Math.max(1, Math.round(power * rand(0.8, 1.2)) - Math.floor(this.enemy.def / 3));
-    this.hitEnemy(dmg, 150);
+    this.hitEnemy(dmg, 300, '', spark(0.6));
     this.log(`${sp.name}이(가) 몸을 부딪쳤다. ${dmg} 피해.`);
+  }
+
+  // 정령: 살짝 물러났다가 휘어 날아가 부딪치고 돌아온다
+  spiritDash() {
+    const v = this.spiritView;
+    const home = { x: 370, y: v.y };
+    const { x, y } = this.foeAt;
+    const p = { u: 0 };
+    this.tweens.killTweensOf(v);
+    const fly = (from, to, lift, duration, ease, done) => {
+      p.u = 0;
+      this.tweens.add({
+        targets: p, u: 1, duration, ease, onComplete: done,
+        onUpdate: () => v.setPosition(from.x + (to.x - from.x) * p.u, from.y + (to.y - from.y) * p.u - Math.sin(Math.PI * p.u) * lift),
+      });
+    };
+    const back = { x: home.x - 26, y: home.y + 8 };
+    const hit = { x: x - 36, y };
+    fly(home, back, 0, 120, 'Sine.easeOut', () => fly(back, hit, 60, 180, 'Quad.easeIn', () => {
+      fly(hit, { x: 370, y: 250 }, 90, 380, 'Sine.easeInOut', () => {
+        this.tweens.add({ targets: v, y: 230, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      });
+    }));
   }
 
   attack() {
     const s = this.state;
     const base = s.lampAtk + Math.floor(s.stats.vit / 4);
     const dmg = Math.max(1, Math.round(base * rand(0.85, 1.15)) - this.enemy.def);
-    this.rioPlays('attack');
-    this.hitEnemy(dmg, 170);
-    this.log(`리오의 등불 공격! ${dmg} 피해.`);
-    this.endPlayerTurn();
+    // 적의 앞까지 뛰어가 친다 (큰 적일수록 덜 다가간다)
+    const f = this.foeAt;
+    const edge = f.x - f.w * 0.36;
+    const { hit, end } = this.rioPlays('attack', { dist: edge - 88 - 230 });
+    if (this.fx) {
+      this.fx.at(0.2, () => this.fx.dust(230, 424));
+      this.fx.at(0.47, () => this.fx.dust(edge - 88, 424, 9));
+      this.fx.at(1.15, () => this.fx.dust(230, 424));
+    }
+    this.hitEnemy(dmg, hit, '', () => {
+      if (this.fx) this.fx.strike(edge + 26, Math.max(f.y, 330));
+      if (this.rio) this.cameras.main.shake(90, 0.004);
+      this.log(`리오의 등불 공격! ${dmg} 피해.`);
+    });
+    this.endPlayerTurn(end);
+  }
+
+  // 마법 동작과 효과를 시작하고 { hit, end } (ms) 를 돌려준다
+  castMotion(id, name = 'cast') {
+    const m = this.rioPlays(name);
+    if (!this.fx || !this.rio) return { hit: 300, end: 450 };
+    const f = this.foeAt;
+    const hit = this.fx.spell(id, {
+      from: () => this.rio.lampAt, to: { x: f.x, y: f.y }, base: { x: f.x, y: 404 },
+      me: { x: 230, y: 300 }, feet: { x: 230, y: 424 }, release: m.hit / 1000,
+    });
+    return { hit, end: Math.max(m.end, hit + 520) };
+  }
+
+  // 회복, 물약, 부적: 등불을 들어 빛을 받는다. 빛이 닿는 순간 fn 을 부른다
+  blessMotion(pal, fn) {
+    const m = this.rioPlays('bless');
+    if (this.fx && this.rio) this.fx.at(m.hit / 1000, () => this.fx.heal(230, 424, 300, pal));
+    this.time.delayedCall(m.hit, fn);
+    return m;
   }
 
   castSpell(sp) {
     const s = this.state;
     s.mp -= sp.mp;
-    this.rioPlays('cast');
     if (sp.heal) {
       const before = s.hp;
       s.hp = Math.min(s.maxHp, s.hp + Math.round(s.maxHp * sp.heal));
-      this.log(`${sp.name}! HP +${s.hp - before}.`);
-      this.popNumber(`+${s.hp - before}`, 230, 220, 'heal');
-      this.endPlayerTurn();
+      const up = s.hp - before;
+      const { end } = this.blessMotion('heal', () => {
+        this.log(`${sp.name}! HP +${up}.`);
+        this.popNumber(`+${up}`, 230, 220, 'heal');
+        this.showRioHp();
+      });
+      this.endPlayerTurn(end);
       return;
     }
     const mult = elementMult(sp.element, this.enemy.element);
     const raw = s.stats.int * sp.power * (1 + s.spellBonus) * mult * rand(0.9, 1.1);
     const dmg = Math.max(1, Math.round(raw) - Math.floor(this.enemy.def / 2));
-    this.hitEnemy(dmg, 300, mult > 1 ? '약점!' : mult < 1 ? '저항' : '');
+    const { hit, end } = this.castMotion(sp.id);
     let msg = `${sp.name}! ${dmg} 피해.`;
     if (mult > 1) msg += ' 효과가 굉장하다!';
     if (mult < 1) msg += ' 별로 듣지 않는다...';
-    if (sp.slow) { this.enemy.slow = sp.slow; msg += ' 적이 묶여 느려졌다.'; }
-    if (sp.blind) { this.enemy.blind = sp.blind; msg += ' 안개가 적의 눈을 가렸다.'; }
+    if (sp.slow) msg += ' 적이 묶여 느려졌다.';
+    if (sp.blind) msg += ' 안개가 적의 눈을 가렸다.';
     if (sp.drain) {
       const heal = Math.round(dmg * sp.drain);
       s.hp = Math.min(s.maxHp, s.hp + heal);
       msg += ` HP +${heal}.`;
+      this.time.delayedCall(hit + 520, () => {
+        if (this.fx) this.fx.heal(230, 424, 260, 'shadow');
+        this.popNumber(`+${heal}`, 230, 220, 'heal');
+        this.showRioHp();
+      });
     }
-    this.log(msg);
-    this.endPlayerTurn();
+    this.hitEnemy(dmg, hit, mult > 1 ? '약점!' : mult < 1 ? '저항' : '', () => {
+      if (sp.slow) this.enemy.slow = sp.slow;
+      if (sp.blind) this.enemy.blind = sp.blind;
+      if (this.rio && (mult > 1 || sp.power >= 2)) this.cameras.main.shake(140, 0.005);
+      this.log(msg);
+    });
+    this.endPlayerTurn(sp.drain ? Math.max(end, hit + 1000) : end);
   }
 
   useItem(id) {
     const s = this.state;
     s.removeItem(id);
     const e = this.enemy;
-    if (id === 'potion' || id === 'hipotion') {
-      const before = s.hp;
-      s.hp = Math.min(s.maxHp, s.hp + (id === 'potion' ? 60 : 150));
-      this.log(`${ITEMS[id].name}을 마셨다. HP +${s.hp - before}.`);
-    } else if (id === 'ether') {
-      const before = s.mp;
-      s.mp = Math.min(s.maxMp, s.mp + 30);
-      this.log(`기력약을 마셨다. MP +${s.mp - before}.`);
-    } else if (id === 'bomb') {
-      this.rioPlays('cast');
-      const dmg = Math.round(40 * elementMult('mist', e.element));
-      this.hitEnemy(dmg, 300);
-      this.log(`안개폭탄! ${dmg} 피해.`);
-    } else if (id === 'icebottle') {
-      this.rioPlays('cast');
-      this.hitEnemy(30, 300);
-      e.slow = 3;
-      this.log('얼음병! 30 피해, 적이 얼어붙어 느려졌다.');
-    } else if (id === 'venom') {
-      this.rioPlays('cast');
-      e.poison = 4;
-      this.log('독병을 던졌다! 적이 중독되었다.');
+    let end = 0;
+    if (id === 'potion' || id === 'hipotion' || id === 'ether') {
+      const mp = id === 'ether';
+      const [key, max, amount] = mp ? ['mp', s.maxMp, 30] : ['hp', s.maxHp, id === 'potion' ? 60 : 150];
+      const up = Math.min(max - s[key], amount);
+      s[key] += up;
+      ({ end } = this.blessMotion(mp ? 'ice' : 'heal', () => {
+        this.log(`${ITEMS[id].name}을 마셨다. ${mp ? 'MP' : 'HP'} +${up}.`);
+        this.popNumber(`+${up}`, 230, 220, 'heal');
+        this.showRioHp();
+      }));
+    } else if (id === 'bomb' || id === 'icebottle' || id === 'venom') {
+      // 병 던지기
+      const m = this.rioPlays('toss');
+      const f = this.foeAt;
+      const hit = this.fx && this.rio
+        ? this.fx.bottle(id, { from: { x: 178, y: 318 }, to: { x: f.x, y: f.y }, release: m.hit / 1000 }) : 300;
+      end = Math.max(m.end, hit + 450);
+      if (id === 'bomb') {
+        const dmg = Math.round(40 * elementMult('mist', e.element));
+        this.hitEnemy(dmg, hit, '', () => this.log(`안개폭탄! ${dmg} 피해.`));
+      } else if (id === 'icebottle') {
+        this.hitEnemy(30, hit, '', () => { e.slow = 3; this.log('얼음병! 30 피해, 적이 얼어붙어 느려졌다.'); });
+      } else {
+        this.time.delayedCall(hit, () => {
+          e.poison = 4;
+          if (this.foe) this.foe.play('hurt');
+          this.log('독병을 던졌다! 적이 중독되었다.');
+          this.refresh();
+        });
+      }
     } else if (id === 'guardcharm') {
       this.player.guard = 3;
-      this.log('방어 부적이 빛난다. 3턴 동안 받는 피해 절반.');
+      ({ end } = this.blessMotion('star', () => {
+        if (this.fx) this.fx.shield(250, 300);
+        this.log('방어 부적이 빛난다. 3턴 동안 받는 피해 절반.');
+      }));
     } else if (id === 'speedcharm') {
+      ({ end } = this.blessMotion('mist', () => this.log('속도 부적! 몸이 가벼워졌다. 바로 한 번 더!')));
       this.player.gauge = 100;
-      this.log('속도 부적! 몸이 가벼워졌다. 바로 한 번 더!');
     }
-    this.endPlayerTurn();
+    this.endPlayerTurn(end);
   }
 
   defend() {
     this.player.defending = true;
     this.player.gauge = 30;
     this.log('리오는 등불을 앞세워 몸을 지켰다.');
-    this.endPlayerTurn();
+    this.rest();
+    if (this.fx) this.fx.at(0.16, () => this.fx.shield(278, 296));
+    this.endPlayerTurn(this.rio ? 450 : 250);
   }
 
   flee() {
@@ -475,6 +609,11 @@ export class BattleScene extends Phaser.Scene {
       this.log('무사히 도망쳤다.');
       this.over = true;
       this.clearMenu('도망치는 중');
+      if (this.rio) { // 뒤로 물러나며 숲으로 사라진다
+        this.rio.play('dodge');
+        if (this.fx) this.fx.dust(230, 424, 10, 1.3);
+        this.tweens.add({ targets: this.rio.view, x: 40, alpha: 0, duration: 480, delay: 80, ease: 'Quad.easeIn' });
+      }
       this.time.delayedCall(600, () => this.leave());
     } else {
       this.log('도망치지 못했다!');
@@ -490,45 +629,77 @@ export class BattleScene extends Phaser.Scene {
     if (e.poison > 0) {
       e.poison -= 1;
       const pd = Math.max(3, Math.round(e.maxHp * 0.06));
+      if (this.fx) this.fx.puffs(this.foeAt.x, this.foeAt.y, 'venom', 8);
       this.hitEnemy(pd);
       this.log(`독이 퍼진다. ${e.name}에게 ${pd} 피해.`);
-      if (e.hp <= 0) { this.refresh(); this.win(); return; }
+      if (e.hp <= 0) { this.refresh(); this.time.delayedCall(350, () => this.win()); return; }
+      this.time.delayedCall(520, () => this.enemyStrike());
+      return;
     }
+    this.enemyStrike();
+  }
+
+  enemyStrike() {
+    const s = this.state;
+    const e = this.enemy;
     e.acts += 1;
     // 수문장은 세 번째 행동마다 힘을 모았다가 다음에 두 배로 친다 (방어로 대비)
     if (e.boss && !e.charged && e.acts % 3 === 0) {
       e.charged = true;
       this.log(`${e.name}이(가) 힘을 모으고 있다! (다음 공격 2배, 방어하세요)`);
-      if (this.foe) this.foe.play('cast');
+      const m = this.foePlays('cast');
+      if (this.foe) {
+        this.foe.isCharged = true;
+        const f = this.foeAt;
+        this.fx.gather(() => ({ x: f.x, y: f.y }), { x: f.x, y: 404 }, 'flame', 0.7);
+      }
       this.refresh();
-      this.time.delayedCall(500, () => this.nextTurn());
+      this.time.delayedCall(m.end, () => this.nextTurn());
       return;
     }
-    if (this.foe) this.foe.play('attack');
+    // 리오 앞까지 다가와 친다
+    const f = this.foeAt;
+    const { hit, end } = this.foePlays('attack', { dist: f.x - f.w * 0.36 - 268 });
+    const heavy = this.foe && this.foe.action.def.quake;
     let dodge = Phaser.Math.Clamp((s.stats.agi - e.spd) * 0.02, 0, 0.3);
     if (e.blind > 0) { e.blind -= 1; dodge += 0.45; }
     const strong = e.charged;
     e.charged = false;
     if (Math.random() < dodge) {
-      this.log(`${e.name}의 공격을 피했다!`);
-      this.time.delayedCall(170, () => this.popNumber('피함', 230, 220, 'miss'));
+      this.time.delayedCall(Math.max(0, hit - 130), () => this.rioPlays('dodge'));
+      this.time.delayedCall(hit, () => {
+        this.log(`${e.name}의 공격을 피했다!`);
+        this.popNumber('피함', 230, 220, 'miss');
+        if (heavy && this.fx) this.fx.quake(290, 424);
+      });
     } else {
       let dmg = Math.max(1, Math.round(e.atk * rand(0.85, 1.15)) - Math.floor(s.stats.vit / 5));
       if (strong) dmg *= 2;
       if (this.player.defending) dmg = Math.ceil(dmg / 2);
       if (this.player.guard > 0) dmg = Math.ceil(dmg / 2);
       s.hp = Math.max(0, s.hp - dmg);
-      this.time.delayedCall(170, () => {
-        this.rioPlays('hurt');
+      const blocked = this.player.defending;
+      this.time.delayedCall(hit, () => {
+        this.rioPlays(blocked ? 'block' : 'hurt');
+        if (this.fx) {
+          if (blocked) this.fx.shield(278, 296, true);
+          else this.fx.thump(256, 300, strong);
+          if (heavy) this.fx.quake(290, 424);
+        }
+        this.showRioHp();
+        this.log(`${e.name}의 ${strong ? '강한 ' : ''}공격! ${dmg} 피해.`);
         this.cameras.main.shake(strong ? 260 : 120, strong ? 0.012 : 0.006);
         this.popNumber(dmg, 230, 220, strong ? 'hurt big' : 'hurt');
       });
-      this.log(`${e.name}의 ${strong ? '강한 ' : ''}공격! ${dmg} 피해.`);
     }
+    this.time.delayedCall(hit + 60, () => { if (this.foe) this.foe.isCharged = false; });
     if (this.player.guard > 0) this.player.guard -= 1;
     this.refresh();
-    if (s.hp <= 0) { this.lose(); return; }
-    this.time.delayedCall(400, () => this.nextTurn());
+    this.time.delayedCall(end, () => {
+      this.rest();
+      if (s.hp <= 0) this.lose();
+      else this.nextTurn();
+    });
   }
 
   win() {
@@ -536,7 +707,16 @@ export class BattleScene extends Phaser.Scene {
     this.over = true;
     this.clearMenu();
     // 쓰러진 적은 가라앉으며 사라짐
-    this.tweens.add({ targets: this.enemySprite, alpha: 0, y: this.enemySprite.y + 20, delay: 350, duration: 600 });
+    if (this.foe) {
+      const f = this.foeAt;
+      this.foe.play('die');
+      this.foe.isCharged = false;
+      this.fx.vanish(f.x + 20, 404, f.w, f.h);
+      this.tweens.add({ targets: this.enemySprite, alpha: 0, delay: 420, duration: 620 });
+    } else {
+      this.tweens.add({ targets: this.enemySprite, alpha: 0, y: this.enemySprite.y + 20, delay: 350, duration: 600 });
+    }
+    if (this.rio) this.time.delayedCall(500, () => { this.rio.stance = 'win'; });
     const s = this.state;
     const e = this.enemy;
     const n = Phaser.Math.Between(1, 2) + (e.boss ? 2 : 0);
@@ -610,6 +790,7 @@ export class BattleScene extends Phaser.Scene {
   lose() {
     this.over = true;
     this.clearMenu();
+    if (this.rio) this.rio.stance = 'down';
     const s = this.state;
     if (s.day >= DAY_LIMIT) {
       this.log('리오는 쓰러졌다... 그대로 심사의 밤이 찾아왔다.');
