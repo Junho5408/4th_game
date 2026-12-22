@@ -1,6 +1,8 @@
 // 맵에서 걷는 리오. 그림(몸 + 다리 두 개, tools/art/make_walk.py)을 그물(메시)로 휘어 그린다.
 // - 다리: 엉덩이-무릎-발목 두 마디. 발은 땅에 닿은 동안 뒤로 밀리고, 뗀 동안 무릎을 접어 앞으로 옮긴다.
 // - 걸음 속도는 시간이 아니라 실제로 움직인 거리로 정해서 발이 미끄러져 보이지 않는다.
+// - 방향: 여덟 쪽을 본다 (옆, 비스듬한 앞, 앞, 비스듬한 뒤, 뒤. 왼쪽은 좌우를 뒤집는다).
+//   방향을 바꾸면 사이에 있는 모습을 차례로 거쳐 돌고, 그 사이는 몸의 앞면을 밀어 둥글게 도는 것처럼 보이게 한다.
 // - 머리카락, 망토, 치마는 늦게 따라오고, 등불은 손을 축으로 진자처럼 흔들린다.
 import Phaser from 'phaser';
 import { WALK_RIG, WALK_DENSITY } from './walkRig.js';
@@ -11,16 +13,28 @@ const STANCE = 0.56;   // 사이클 중 발이 땅에 닿아 있는 비율
 const STRIDE = 9.5;    // 옆모습: 발이 몸 앞뒤로 나가는 거리 (게임 px)
 const TAU = Math.PI * 2;
 
-// 그림 안의 위치 (가로세로 비율). hand: 등불을 쥔 손, lamp: 등불 가운데
-const ANCHOR = {
-  down: { hand: [0.156, 0.43], lamp: [0.145, 0.55] },
-  up: { hand: [0.915, 0.45], lamp: [0.92, 0.56] },
-  side: { hand: [0.818, 0.455], lamp: [0.818, 0.558] },
+// 보는 쪽 (45도 간격, 오른쪽부터 시계 방향). flip 이 null 이면 직전의 좌우를 그대로 둔다
+const RING = [
+  { dir: 'side', flip: false }, { dir: 'front34', flip: false }, { dir: 'down', flip: null }, { dir: 'front34', flip: true },
+  { dir: 'side', flip: true }, { dir: 'back34', flip: true }, { dir: 'up', flip: null }, { dir: 'back34', flip: false },
+];
+// 그림을 좌우로 뒤집어 그릴지 (-1). 앞모습 원화만 모자 끝이 반대로 넘어가 있어서, 옆모습과 이어지게 거꾸로 뒤집는다
+const faceOf = (dir, flip) => (flip === (dir === 'down') ? 1 : -1);
+
+// 모습마다 다른 값. hand: 등불을 쥔 손, lamp: 등불 가운데 (그림 안의 가로세로 비율)
+// sx: 옆으로 걷는 정도, tw: 화면 앞쪽(+)이나 뒤쪽(-)으로 걷는 정도
+const VIEW = {
+  down: { hand: [0.156, 0.43], lamp: [0.145, 0.55], sx: 0, tw: 1 },
+  up: { hand: [0.915, 0.45], lamp: [0.92, 0.56], sx: 0, tw: -1 },
+  side: { hand: [0.818, 0.455], lamp: [0.818, 0.558], sx: 1, tw: 0 },
+  front34: { hand: [0.6, 0.53], lamp: [0.61, 0.64], sx: 0.75, tw: 0.6 },
+  back34: { hand: [0.888, 0.5], lamp: [0.91, 0.615], sx: 0.75, tw: -0.6 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
+const wrap = (d) => ((((d + 4) % 8) + 8) % 8) - 4; // 여덟 칸 고리에서 가까운 쪽 차이 (-4~4)
 
 // 격자 메시. place(x, y, out): 그림 좌표 -> 게임 좌표 (발밑 가운데가 0,0)
 class Warp extends Phaser.GameObjects.Mesh {
@@ -82,12 +96,15 @@ export class Walker {
 
   constructor(scene, x, y) {
     this.root = scene.add.container(x, y);
-    this.dir = 'down';
-    this.flip = false;
+    this.heading = 2;  // 지금 몸이 향한 쪽 (RING 의 번호, 도는 동안은 소수)
+    this.goal = 2;     // 가려는 쪽
+    this.spin = 0;     // 도는 빠르기 (칸/초)
+    this.index = 2;    // 지금 보이는 모습
+    this.flip = true;   // 왼쪽을 보고 있는지
+    this.rest = 0;     // 더 돌아야 하는 정도 (칸)
     this.phase = 0;   // 사이클 (1 = 두 걸음)
     this.amp = 0;     // 걷기 세기 (0 서 있음 ~ 1 걷기)
     this.time = 0;
-    this.turn = 1;    // 방향을 바꾼 직후 1보다 작다
     this.lamp = { a: 0, v: 0 };                 // 등불 진자 (라디안)
     this.cloth = { x: 0, vx: 0, y: 0, vy: 0 };  // 머리카락/망토가 뒤처진 정도 (게임 px)
     this.vel = { x: 0, y: 0 };
@@ -113,13 +130,11 @@ export class Walker {
     const moving = speed > 8;
     this.time += dt;
     if (moving) {
-      const dir = Math.abs(vy) > Math.abs(vx) * 1.05 ? (vy < 0 ? 'up' : 'down') : 'side';
-      const flip = dir === 'side' && vx < 0;
-      if (dir !== this.dir || flip !== this.flip) this.turn = 0;
-      this.dir = dir;
-      this.flip = flip;
+      // 벽을 따라 미끄러질 때 두 방향 사이에서 떨리지 않게, 확실히 다른 쪽일 때만 바꾼다
+      const want = (Math.atan2(vy, vx) / (Math.PI / 4) + 8) % 8;
+      if (Math.abs(wrap(want - this.goal)) > 0.6) this.goal = Math.round(want) % 8;
     }
-    this.turn = Math.min(1, this.turn + dt / 0.14);
+    this.turnBody(dt);
     const before = this.phase;
     if (moving) {
       this.phase += (speed * dt) / CYCLE;
@@ -138,7 +153,10 @@ export class Walker {
     const c = this.cloth;
     c.vx -= ax * 0.09;
     c.vy -= ay * 0.07;
-    this.lamp.v -= (ax * (this.flip ? -1 : 1)) * 0.012;
+    this.lamp.v -= (ax * faceOf(RING[this.index].dir, this.flip)) * 0.012;
+    // 몸이 돌면 머리카락과 등불은 제자리에 남으려 해서 바깥으로 쏠린다
+    c.vx += this.spin * dt * 9;
+    this.lamp.v += this.spin * dt * 0.9 * faceOf(RING[this.index].dir, this.flip);
     const n = Math.max(1, Math.ceil(dt / 0.012));
     const h = Math.min(dt, 0.1) / n;
     const drag = moving ? 1 : 0;
@@ -154,25 +172,45 @@ export class Walker {
     this.pose();
   }
 
+  // 가려는 쪽으로 몸을 돌린다. 가까운 쪽으로 돌고, 정반대면 얼굴이 보이는 앞쪽으로 돈다
+  turnBody(dt) {
+    let d = wrap(this.goal - this.heading);
+    if (Math.abs(Math.abs(d) - 4) < 0.01) d = wrap(2 - this.heading) >= 0 ? 4 : -4;
+    const step = Math.min(Math.abs(d), dt * (9 + 5 * Math.abs(d)));
+    this.spin = dt > 0 ? (Math.sign(d) * step) / dt : 0;
+    this.heading = (this.heading + Math.sign(d) * step + 8) % 8;
+    this.rest = Math.abs(d) - step;
+    if (Math.abs(wrap(this.heading - this.index)) > 0.52) {
+      this.index = Math.round(this.heading) % 8;
+      const { flip } = RING[this.index];
+      if (flip !== null) this.flip = flip;
+    }
+  }
+
   pose() {
-    const { dir, amp, time } = this;
-    Object.entries(this.views).forEach(([d, v]) => v.c.setVisible(d === dir));
+    const { dir } = RING[this.index];
+    const { flip } = this;
+    const off = wrap(this.heading - this.index); // 이 모습의 정면에서 더 돌아간 정도 (칸)
+    Object.entries(this.views).forEach(([d, one]) => one.c.setVisible(d === dir));
+    const { amp, time } = this;
     const v = this.views[dir];
     const { r } = v;
-    const cx = r.w / 2;
-    const side = dir === 'side';
+    const cx = r.axis;
+    const an = VIEW[dir];
+    const { sx } = an;
+    const side = sx > 0;
     const ph = this.phase * TAU;
     // 몸은 한 걸음마다 한 번: 두 발이 벌어질 때 낮고, 한 발로 설 때 높다
-    const bob = -Math.cos(ph * 2 - 0.5) * 1.1 * amp + 0.5 * amp;
+    const bob = -Math.cos(ph * 2 - 0.5) * 1.1 * amp + 0.5 * amp + 0.8 * Math.min(1, this.rest); // 돌 때는 무릎을 살짝 굽힌다
     const breath = Math.sin(time * 1.9) * (1 - amp);
     const roll = Math.sin(ph) * amp;                       // 앞/뒤: 체중이 실린 다리 쪽으로
     const hipDx = side ? 0 : roll * 0.9;
-    const lean = side ? 0.07 * amp : 0;
-    const face = this.flip ? -1 : 1;
-    const clothX = this.cloth.x * (side ? face : 1);
+    const lean = 0.07 * sx * amp;
+    const face = faceOf(dir, flip);
+    const clothX = this.cloth.x * face;
+    const yaw = clamp(off, -1, 1) * face;
     const clothY = this.cloth.y;
     const hipY = (r.hip - r.h) * S;
-    const an = ANCHOR[dir];
     const hand = [(an.hand[0] * r.w - cx) * S, (an.hand[1] * r.h - r.h) * S];
     const lampC = [an.lamp[0] * r.w, an.lamp[1] * r.h];
     const ca = Math.cos(this.lamp.a);
@@ -205,8 +243,13 @@ export class Walker {
       x += hem * (Math.sin(ph + 0.6) * (side ? 0.7 : 1.1) * amp + clothX * 0.12);
       // 모자 끝이 살짝 늦게 까딱
       const tip = smooth(0.2, 0, ny);
+      // 앞을 지나며 도는 동안에는 옆으로 넘어간 모자 끝이 뒤로 접혀 가운데로 모인다
+      if (dir === 'down' && nx > 0.14) x -= (nx - 0.14) * r.w * S * 0.75 * smooth(0.3, 0.2, ny) * Math.min(1, this.rest);
       x += tip * (clothX * 0.5 - (side ? 0 : roll * 0.5));
       y += tip * Math.cos(ph * 2 - 1.6) * 0.5 * amp;
+      // 도는 중: 보는 사람 쪽으로 볼록한 면이 도는 쪽으로 밀린다 (가장자리는 그대로)
+      const round = Math.cos(clamp(nx * 1.1, -0.5, 0.5) * Math.PI);
+      x -= yaw * round * mix(4.6, 2.6, smooth(0.35, 0.6, ny));
       // 상체: 앞으로 살짝 기울고, 숨쉬고, 들썩인다
       const up = clamp((hipY - y) / 46, 0, 1);
       const a = lean * up + (side ? 0 : -roll * 0.025 * up);
@@ -219,63 +262,49 @@ export class Walker {
 
     [['legA', 0, 0], ['legB', 1, 0.5]].forEach(([key, i, off]) => {
       const f = footAt((((this.phase + off + 0.28) % 1) + 1) % 1); // 0.28: 서 있을 때(phase 0) 한 발이 몸 바로 아래
-      this.poseLeg(v[key], r, i, f, { side, hipX: hipDx, bob });
+      this.poseLeg(v[key], r, i, f, { sx, tw: an.tw, hipX: hipDx - yaw * (i === 0 ? 1 : 0.6), bob });
     });
-    // 방향을 바꿀 때 살짝 접혔다 펴져서 그림이 뚝 바뀌지 않게
-    const fold = 1 - 0.3 * Math.cos((this.turn * Math.PI) / 2);
-    this.root.setScale(face * fold, 1);
+    v.c.setScale(face, 1);
   }
 
-  poseLeg(mesh, r, i, f, { side, hipX, bob }) {
+  poseLeg(mesh, r, i, f, { sx, tw, hipX, bob }) {
     const { amp } = this;
-    const lx = (r.legX[i] - r.w / 2) * S;
+    const lx = (r.legX[i] - r.axis) * S;
     const L1 = (r.knee - r.hip) * S;
     const L2 = (r.ankle - r.knee) * S;
     const hy = (r.hip - r.h) * S + bob;
     const hx = lx + hipX;
-    let ax;
-    let ay = (r.ankle - r.h) * S;
-    let pitch = 0;
-    let kx;
-    let ky;
-    let grow = 1;
-    if (side) {
-      const spread = i === 0 ? -0.8 : 0.8; // 서 있을 때 두 발이 완전히 겹치지 않게
-      ax = lx + mix(spread, f.x * STRIDE, amp);
-      ay -= f.lift * 5.2 * amp + (i === 1 ? 0.8 : 0);
-      pitch = Phaser.Math.DegToRad(f.pitch) * amp;
-      ay -= Math.max(0, pitch) * 2.4; // 발끝으로 밀 때 뒤꿈치가 들린다
-    } else {
-      // 앞/뒤: 앞으로 나간 발은 화면 아래쪽, 뒤로 간 발은 위쪽
-      const toward = this.dir === 'down' ? 1 : -1;
-      ax = lx * (1 - 0.22 * amp) + hipX * 0.3;
-      ay += (f.x * toward * 2.1 - f.lift * 4.2) * amp;
-      grow = 1 + f.x * toward * 0.05 * amp;
-    }
+    // 발: 옆으로 가면 좌우로, 화면 앞뒤로 가면 위아래로 오간다 (앞으로 나간 발이 화면 아래쪽)
+    const spread = sx === 1 ? (i === 0 ? -0.8 : 0.8) : 0; // 옆모습으로 서 있을 때 두 발이 완전히 겹치지 않게
+    const pitch = Phaser.Math.DegToRad(f.pitch) * amp * sx;
+    const grow = 1 + f.x * tw * 0.05 * amp;
+    let ax = lx * (1 - amp * (sx === 1 ? 0 : 0.22 + 0.4 * sx)) + hipX * 0.3 * (1 - sx) + mix(spread, f.x * STRIDE * sx, amp);
+    let ay = (r.ankle - r.h) * S + f.x * tw * 2.1 * amp - f.lift * mix(4.2, 5.2, sx) * amp;
+    if (sx === 1 && i === 1) ay -= 0.8;
+    ay -= Math.max(0, pitch) * 2.4; // 발끝으로 밀 때 뒤꿈치가 들린다
     // 두 마디 관절: 엉덩이와 발목 사이가 가까우면 무릎이 앞으로 접힌다
     const dx = ax - hx;
     const dy = ay - hy;
     const full = (L1 + L2) * 0.999;
     const d = Math.min(Math.hypot(dx, dy), full);
-    if (side) {
+    const near = L1 / (L1 + L2);
+    let kx = mix(hx, ax, near);
+    let ky = mix(hy, ay, near) + f.lift * 1.2 * amp;
+    if (sx > 0) {
       const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
       const a = Math.atan2(dx, dy) + Math.acos(cosA);
-      kx = hx + Math.sin(a) * L1;
-      ky = hy + Math.cos(a) * L1;
+      kx = mix(kx, hx + Math.sin(a) * L1, sx);
+      ky = mix(ky, hy + Math.cos(a) * L1, sx);
       const k = d / Math.max(0.001, Math.hypot(dx, dy)); // 다리가 닿지 않으면 발을 당긴다
       ax = hx + dx * k;
       ay = hy + dy * k;
-    } else {
-      const k = L1 / (L1 + L2);
-      kx = mix(hx, ax, k);
-      ky = mix(hy, ay, k) + f.lift * 1.2 * amp;
     }
     const seg = (x0, y0, x1, y1) => { const n = Math.hypot(x1 - x0, y1 - y0) || 1; return [(x1 - x0) / n, (y1 - y0) / n]; };
     const t1 = seg(hx, hy, kx, ky);
     const t2 = seg(kx, ky, ax, ay);
     const shin = Math.atan2(-t2[0], t2[1]);
     // 발은 정강이와 땅 사이 어딘가의 각도 (장화라서 발목이 많이 꺾이지 않는다)
-    const footA = side ? mix(shin, pitch, 0.65) : 0;
+    const footA = mix(shin, pitch, 0.65) * sx;
     const cf = Math.cos(footA);
     const sf = Math.sin(footA);
     mesh.warp((px, py, o) => {

@@ -15,6 +15,8 @@ export const HD_KEYS = [
   'witch_down_body', 'witch_down_leg_a', 'witch_down_leg_b',
   'witch_up_body', 'witch_up_leg_a', 'witch_up_leg_b',
   'witch_side_body', 'witch_side_leg_a', 'witch_side_leg_b',
+  'witch_front34_body', 'witch_front34_leg_a', 'witch_front34_leg_b',
+  'witch_back34_body', 'witch_back34_leg_a', 'witch_back34_leg_b',
   'swampground', 'swamptree', 'heartground', 'hearttree',
   'watertile', 'cavefloor', 'caverock', 'ruinfloor',
   'lamp', 'cavegate', 'well', 'fence', 'boat', 'scarecrow', 'pillar', 'ruinwall', 'owl', 'crystals', 'stalagmite', 'thorns',
