@@ -5,6 +5,7 @@ import {
 import {
   mount, h, icon, panelEl, actRow, apCost, keyNav,
 } from '../dom.js';
+import { tellStory } from './Story.js';
 
 const GUARDS = ['turtle', 'fox', 'oldtree', 'heartkeeper'];
 // 스탯 막대가 가득 차는 값 (대략 끝판 수준)
@@ -93,7 +94,7 @@ export class HutMenuScene extends Phaser.Scene {
       goal = h('div', { class: `goal ${done ? 'done' : ''}` },
         h('div', { class: 't' }, h('span', {}, '다음 계절 시험'), h('em', {}, `${nextTrial}일째 밤`)),
         h('div', { class: 'gtrack' }, h('i', { style: { width: `${Math.min(100, (100 * s.statTotal) / need)}%` } })),
-        h('div', { class: 'gnote' }, `스탯 합계 ${s.statTotal} / ${need}${done ? ' · 통과할 수 있어요!' : ''}`));
+        h('div', { class: 'gnote' }, `스탯 합계 ${s.statTotal} / ${need}${done ? ' · 통과할 수 있어요!' : ''} · 수련 한계 ${s.trainCap}`));
     } else {
       goal = h('div', { class: 'goal' },
         h('div', { class: 't' }, h('span', {}, '등불 심사'), h('em', {}, `${DAY_LIMIT}일째 밤`)),
@@ -144,10 +145,12 @@ export class HutMenuScene extends Phaser.Scene {
   sleep() {
     const s = this.state;
     if (s.day >= DAY_LIMIT) {
-      this.scene.stop('World');
-      this.scene.stop('Hud');
-      this.scene.stop();
-      this.scene.start('Ending');
+      tellStory(this, 'eve', () => {
+        this.scene.stop('World');
+        this.scene.stop('Hud');
+        this.scene.stop();
+        this.scene.start('Ending');
+      });
       return;
     }
     this.scene.pause();

@@ -97,6 +97,38 @@ const FLEX = {
     o[0] += smooth(0.3, 0, ny) * 0.01 * Math.sin(t * 1.3);
     o[1] += Math.exp(-(((nx - 0.35) / 0.2) ** 2) - (((ny - 0.5) / 0.15) ** 2)) * -0.008 * Math.sin(t * 1.6);
   },
+  // 고슴도치: 등의 잎사귀가 살랑인다
+  hedgehog(nx, ny, t, o) {
+    const w = smooth(0.5, 1, nx) * smooth(1, 0.5, ny) + smooth(0.3, 0, ny) * 0.6;
+    o[0] += w * 0.014 * Math.sin(t * 2.3 + ny * 7);
+    o[1] += w * 0.01 * Math.sin(t * 2.7 + nx * 6);
+  },
+  // 집게: 큰 집게발을 까딱이고 더듬이가 흔들린다
+  crab(nx, ny, t, o) {
+    const claw = smooth(0.36, 0.05, nx) * smooth(0.75, 0.3, ny);
+    o[1] += claw * 0.05 * Math.sin(t * 2.6);
+    o[0] += claw * 0.02 * Math.sin(t * 2.6 + 1);
+  },
+  // 마법책: 아래턱이 달각거린다
+  tome(nx, ny, t, o) {
+    const jaw = smooth(0.62, 0.95, ny) * smooth(0, 0.2, nx) * smooth(1, 0.8, nx);
+    o[1] += jaw * -0.035 * (0.5 + 0.5 * Math.sin(t * 5.2));
+  },
+  // 박쥐: 양쪽 날개만 퍼덕인다
+  bat(nx, ny, t, o) {
+    const f = Math.sin(t * 9);
+    const w = smooth(0.3, 0, nx) + smooth(0.62, 1, nx);
+    o[1] += w * 0.13 * f;
+    o[0] += (nx < 0.5 ? 1 : -1) * w * 0.05 * (0.5 + 0.5 * f);
+  },
+  // 석상: 돌이라 거의 휘지 않고 주먹만 천천히
+  sentinel(nx, ny, t, o) {
+    o[1] += smooth(0.4, 0.05, nx) * smooth(0.9, 0.5, ny) * 0.014 * Math.sin(t * 1.3);
+  },
+  // 딱정벌레: 뿔 끝 불꽃이 일렁인다
+  beetle(nx, ny, t, o) {
+    o[0] += smooth(0.2, 0, ny) * 0.03 * Math.sin(t * 6.1 + ny * 20);
+  },
   wisp(nx, ny, t, o) {
     o[0] += smooth(0.6, 0, ny) * (0.05 * Math.sin(t * 4.3 + ny * 6) + 0.02 * Math.sin(t * 9.1 + ny * 11));
   },
@@ -162,6 +194,12 @@ const MONSTER_RIGS = {
       p.turtle_head.dy = 2 * Math.sin(t * 1.4) * m;
     } },
   // 2차 몬스터: 한 장짜리 그림 (tools/art/export_battle_monsters.py). 몸 전체를 움직이는 가벼운 리그.
+  hedgehog: oneImage('hedgehog', 676, 720, 'stomp'),
+  crab: oneImage('crab', 842, 720, 'squat'),
+  tome: oneImage('tome', 815, 720, 'float'),
+  bat: oneImage('bat', 940, 720, 'flutter'),
+  sentinel: oneImage('sentinel', 725, 720, 'stand'),
+  beetle: oneImage('beetle', 684, 720, 'stand', [150, 60, 170]),
   toad: oneImage('toad', 660, 720, 'squat'),
   moth: oneImage('moth', 765, 720, 'flutter'),
   fox: oneImage('fox', 696, 720, 'stand'),

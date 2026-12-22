@@ -1,8 +1,13 @@
 import Phaser from 'phaser';
 import { enemyTexture, artScale, isHD } from '../sprites.js';
 import {
-  MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT, ELEMENTS, BEATS, SPIRITS, ZONES,
+  MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT, ELEMENTS, BEATS, SPIRITS, ZONES, TRAITS,
 } from '../data.js';
+import {
+  elementMult, makeEnemy, advanceGauge, lampDamage, spellDamage, bombDamage, poisonDamage,
+  spiritCharge, spiritHit, spiritSpecial, enemyPlan, enemyRage, dodgeChance, enemyDamage,
+} from '../combat.js';
+import { music, sfx } from '../sound.js';
 import {
   mount, h, icon, itemArt, keyNav, popText,
 } from '../dom.js';
@@ -11,6 +16,7 @@ import { loadLive2D, createRio, createMonster } from '../live2d.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 const ELEM_ICON = { flame: 'e-flame', moss: 'e-moss', mist: 'e-mist' };
 const SPELL_ICON = { flame: 'i-flame', moss: 'leaf', mist: 'e-mist' };
+const SPELL_SFX = { flame: 'flame', foxfire: 'flame', mossbind: 'moss', mist: 'mist', drain: 'mist', star: 'star' };
 const PAGE = 4;
 // 상성 표시: 이 속성에 약한 쪽 (BEATS[공격] === 방어)
 const weakTo = (el) => Object.keys(BEATS).find((a) => BEATS[a] === el);
@@ -20,16 +26,9 @@ const BG_FALLBACK = {
   heartground: ['mossground', 0xe0c090], hearttree: ['darktree', 0xf0c080],
 };
 const HEIGHTS = {
-  slime: 150, wisp: 200, shroom: 210, turtle: 250, toad: 190, moth: 210, fox: 270, rootling: 220, shade: 240, oldtree: 300, heartkeeper: 300,
+  slime: 150, wisp: 200, shroom: 210, turtle: 250, toad: 190, moth: 210, fox: 270, rootling: 220, shade: 240,
+  hedgehog: 165, crab: 170, tome: 195, bat: 165, sentinel: 235, beetle: 215, oldtree: 300, heartkeeper: 300,
 };
-
-// 상성 배율: 이기면 1.5, 지면 0.7
-export function elementMult(atk, def) {
-  if (!atk || !def) return 1;
-  if (BEATS[atk] === def) return 1.5;
-  if (BEATS[def] === atk) return 0.7;
-  return 1;
-}
 
 // 턴제 전투. 민첩(속도)만큼 게이지가 차고 100이 되면 행동한다.
 // 위쪽 '행동 순서' 줄에서 다음 차례를 미리 보고, 이끼 묶기(감속)나 방어(게이지 당김)로 순서를 비튼다.
@@ -50,17 +49,13 @@ export class BattleScene extends Phaser.Scene {
   create() {
     const s = this.state;
     const def = MONSTERS[this.monsterType];
-    // 계절이 지날수록 일반 몬스터가 조금씩 강해진다 (수문장은 그대로)
-    const k = def.boss ? 1 : s.season.enemy;
-    this.enemy = {
-      ...def, hp: Math.round(def.hp * k), maxHp: Math.round(def.hp * k), atk: Math.round(def.atk * k),
-      gauge: 0, slow: 0, blind: 0, poison: 0, acts: 0, charged: false,
-    };
+    this.enemy = makeEnemy(def, s.season);
     this.player = { gauge: 20, defending: false, guard: 0 };
     this.spiritId = s.partnerOut;
     this.spiritCharge = 0;
     this.over = false;
 
+    music(def.boss ? 'boss' : 'battle');
     this.drawBackground(s.zone);
     this.rioShadow = this.add.ellipse(230, 424, 170, 34, 0x0b0907, 0.55);
     this.foeShadow = this.add.ellipse(700, 404, def.boss ? 280 : 190, 40, 0x0b0907, 0.55);
@@ -135,21 +130,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // 게이지를 앞으로 돌려 다음에 행동할 쪽을 정한다. g 는 복사본이라 미리보기에도 쓴다.
-  advance(g) {
-    const ps = this.state.stats.agi;
-    const es = g.slow > 0 ? this.enemy.spd / 2 : this.enemy.spd;
-    const tp = (100 - g.p) / ps;
-    const te = (100 - g.e) / es;
-    if (tp <= te) {
-      g.e += te === Infinity ? 0 : tp * es;
-      g.p = 0;
-      return 'p';
-    }
-    g.p += te * ps;
-    g.e = 0;
-    if (g.slow > 0) g.slow -= 1;
-    return 'e';
-  }
+  advance(g) { return advanceGauge(g, this.state.stats.agi, this.enemy.spd); }
 
   previewOrder(n = 5) {
     const g = { p: this.player.gauge, e: this.enemy.gauge, slow: this.enemy.slow };
@@ -165,6 +146,8 @@ export class BattleScene extends Phaser.Scene {
     if (e.slow > 0) st.push(['묶임', '']);
     if (e.blind > 0) st.push(['안개', '']);
     if (e.poison > 0) st.push(['중독', '']);
+    if (e.shell > 0) st.push(['껍데기 속 (피해 절반)', '']);
+    if (e.raged) st.push(['거세짐', 'warn']);
     if (e.charged) st.push(['힘을 모음! 방어하세요', 'warn']);
     const pct = (v, max) => `${(100 * Math.max(0, v)) / Math.max(1, max)}%`;
     this.ui.efill.style.width = pct(this.shown.foe, e.maxHp);
@@ -290,6 +273,7 @@ export class BattleScene extends Phaser.Scene {
         def.boss ? h('span', { class: 'elem boss' }, '수문장') : null),
       h('div', { class: 'track hp' }, ui.echip, ui.efill),
       h('div', { class: 'nums' }, ui.ehp, weak ? h('span', { class: 'weak' }, `${ELEMENTS[weak]}에 약함`) : null),
+      def.trait ? h('div', { class: 'trait', title: TRAITS[def.trait].desc }, h('b', {}, TRAITS[def.trait].name), TRAITS[def.trait].desc) : null,
       ui.estatus);
     ui.pfill = h('div', { class: 'fill' });
     ui.pchip = h('div', { class: 'chip' });
@@ -341,6 +325,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.foe) this.foe.play('hurt');
       else this.tweens.add({ targets: this.enemySprite, alpha: 0.3, yoyo: true, duration: 90, repeat: 1 });
       this.popNumber(dmg, 700, 230, note ? 'big' : '', note);
+      sfx('hit', { vol: note === '약점!' ? 1 : 0.75, rate: note === '약점!' ? 0.85 : 1 });
       if (onHit) onHit();
       this.refresh();
     });
@@ -407,10 +392,9 @@ export class BattleScene extends Phaser.Scene {
   // 동료 정령: 교감과 호감도가 높을수록 세다
   spiritAct() {
     const s = this.state;
+    sfx('spirit', { vol: 0.7 });
     const sp = SPIRITS[this.spiritId];
-    const bond = s.bonds[this.spiritId] || 0;
-    const power = s.stats.emp * 0.7 + bond * 0.15;
-    this.spiritCharge += 20 + s.stats.emp / 4 + bond / 10;
+    this.spiritCharge += spiritCharge(s, this.spiritId);
     const special = this.spiritCharge >= 100;
     if (this.spiritView && !(special && sp.special.kind === 'heal')) this.spiritDash();
     const spark = (power2) => () => this.fx && this.fx.strike(this.foeAt.x - 30, this.foeAt.y, power2);
@@ -426,14 +410,14 @@ export class BattleScene extends Phaser.Scene {
         this.showRioHp();
         return;
       }
-      const dmg = Math.max(1, Math.round(power * sk.power * elementMult(sk.element, this.enemy.element) * rand(0.9, 1.1)));
+      const dmg = spiritSpecial(s, this.enemy, this.spiritId, rand(0.9, 1.1));
       this.hitEnemy(dmg, 300, '', spark(1.3));
       let msg = `${sp.name}의 ${sk.name}! ${dmg} 피해.`;
       if (sk.kind === 'bind') { this.enemy.slow = 2; msg += ' 적이 갇혀 느려졌다.'; }
       this.log(msg);
       return;
     }
-    const dmg = Math.max(1, Math.round(power * rand(0.8, 1.2)) - Math.floor(this.enemy.def / 3));
+    const dmg = spiritHit(s, this.enemy, this.spiritId, rand(0.8, 1.2));
     this.hitEnemy(dmg, 300, '', spark(0.6));
     this.log(`${sp.name}이(가) 몸을 부딪쳤다. ${dmg} 피해.`);
   }
@@ -463,12 +447,12 @@ export class BattleScene extends Phaser.Scene {
 
   attack() {
     const s = this.state;
-    const base = s.lampAtk + Math.floor(s.stats.vit / 4);
-    const dmg = Math.max(1, Math.round(base * rand(0.85, 1.15)) - this.enemy.def);
+    const dmg = lampDamage(s, this.enemy, rand(0.85, 1.15));
     // 적의 앞까지 뛰어가 친다 (큰 적일수록 덜 다가간다)
     const f = this.foeAt;
     const edge = f.x - f.w * 0.36;
     const { hit, end } = this.rioPlays('attack', { dist: edge - 88 - 230 });
+    sfx('swing', { delay: Math.max(0, hit / 1000 - 0.16) });
     if (this.fx) {
       this.fx.at(0.2, () => this.fx.dust(230, 424));
       this.fx.at(0.47, () => this.fx.dust(edge - 88, 424, 9));
@@ -478,8 +462,21 @@ export class BattleScene extends Phaser.Scene {
       if (this.fx) this.fx.strike(edge + 26, Math.max(f.y, 330));
       if (this.rio) this.cameras.main.shake(90, 0.004);
       this.log(`리오의 등불 공격! ${dmg} 피해.`);
+      this.prick(dmg);
     });
     this.endPlayerTurn(end);
+  }
+
+  // 가시: 등불로 치면 준 피해의 40%를 돌려받는다 (이것으로 쓰러지지는 않는다)
+  prick(dmg) {
+    const s = this.state;
+    if (this.enemy.trait !== 'thorns') return;
+    const back = Math.min(s.hp - 1, Math.max(3, Math.round(dmg * 0.4)));
+    if (back <= 0) return;
+    s.hp -= back;
+    this.popNumber(back, 230, 220, 'hurt');
+    this.log(`가시에 찔렸다! ${back} 피해. (마법이나 병이 좋아요)`);
+    this.showRioHp();
   }
 
   // 마법 동작과 효과를 시작하고 { hit, end } (ms) 를 돌려준다
@@ -491,12 +488,14 @@ export class BattleScene extends Phaser.Scene {
       from: () => this.rio.lampAt, to: { x: f.x, y: f.y }, base: { x: f.x, y: 404 },
       me: { x: 230, y: 300 }, feet: { x: 230, y: 424 }, release: m.hit / 1000,
     });
+    sfx(SPELL_SFX[id] || 'star', { delay: Math.max(0, hit / 1000 - 0.3) });
     return { hit, end: Math.max(m.end, hit + 520) };
   }
 
   // 회복, 물약, 부적: 등불을 들어 빛을 받는다. 빛이 닿는 순간 fn 을 부른다
   blessMotion(pal, fn) {
     const m = this.rioPlays('bless');
+    sfx('heal', { delay: m.hit / 1000 });
     if (this.fx && this.rio) this.fx.at(m.hit / 1000, () => this.fx.heal(230, 424, 300, pal));
     this.time.delayedCall(m.hit, fn);
     return m;
@@ -518,8 +517,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const mult = elementMult(sp.element, this.enemy.element);
-    const raw = s.stats.int * sp.power * (1 + s.spellBonus) * mult * rand(0.9, 1.1);
-    const dmg = Math.max(1, Math.round(raw) - Math.floor(this.enemy.def / 2));
+    const dmg = spellDamage(s, this.enemy, sp, rand(0.9, 1.1));
     const { hit, end } = this.castMotion(sp.id);
     let msg = `${sp.name}! ${dmg} 피해.`;
     if (mult > 1) msg += ' 효과가 굉장하다!';
@@ -567,11 +565,14 @@ export class BattleScene extends Phaser.Scene {
       const hit = this.fx && this.rio
         ? this.fx.bottle(id, { from: { x: 178, y: 318 }, to: { x: f.x, y: f.y }, release: m.hit / 1000 }) : 300;
       end = Math.max(m.end, hit + 450);
+      sfx('swing', { delay: m.hit / 1000 - 0.1 });
+      sfx('glass', { delay: hit / 1000 });
       if (id === 'bomb') {
-        const dmg = Math.round(40 * elementMult('mist', e.element));
+        const dmg = bombDamage(s, e, id);
         this.hitEnemy(dmg, hit, '', () => this.log(`안개폭탄! ${dmg} 피해.`));
       } else if (id === 'icebottle') {
-        this.hitEnemy(30, hit, '', () => { e.slow = 3; this.log('얼음병! 30 피해, 적이 얼어붙어 느려졌다.'); });
+        const dmg = bombDamage(s, e, id);
+        this.hitEnemy(dmg, hit, '', () => { e.slow = 3; this.log(`얼음병! ${dmg} 피해, 적이 얼어붙어 느려졌다.`); });
       } else {
         this.time.delayedCall(hit, () => {
           e.poison = 4;
@@ -597,6 +598,7 @@ export class BattleScene extends Phaser.Scene {
     this.player.defending = true;
     this.player.gauge = 30;
     this.log('리오는 등불을 앞세워 몸을 지켰다.');
+    sfx('shield', { delay: 0.14 });
     this.rest();
     if (this.fx) this.fx.at(0.16, () => this.fx.shield(278, 296));
     this.endPlayerTurn(this.rio ? 450 : 250);
@@ -625,10 +627,10 @@ export class BattleScene extends Phaser.Scene {
     if (this.over) return;
     const s = this.state;
     const e = this.enemy;
-    // 중독: 적 차례마다 최대 HP 의 6%
+    // 중독: 적 차례마다 (수문장은 덜 듣는다)
     if (e.poison > 0) {
       e.poison -= 1;
-      const pd = Math.max(3, Math.round(e.maxHp * 0.06));
+      const pd = poisonDamage(e);
       if (this.fx) this.fx.puffs(this.foeAt.x, this.foeAt.y, 'venom', 8);
       this.hitEnemy(pd);
       this.log(`독이 퍼진다. ${e.name}에게 ${pd} 피해.`);
@@ -642,11 +644,24 @@ export class BattleScene extends Phaser.Scene {
   enemyStrike() {
     const s = this.state;
     const e = this.enemy;
-    e.acts += 1;
-    // 수문장은 세 번째 행동마다 힘을 모았다가 다음에 두 배로 친다 (방어로 대비)
-    if (e.boss && !e.charged && e.acts % 3 === 0) {
-      e.charged = true;
+    if (enemyRage(e)) {
+      this.log(`${e.name}이(가) 거세졌다! 공격이 더 아파진다.`);
+      this.cameras.main.shake(200, 0.006);
+      sfx('charge');
+    }
+    const plan = enemyPlan(e);
+    if (plan === 'shell') {
+      this.log(`${e.name}이(가) 껍데기 속으로 숨었다. 다음 차례까지 받는 피해가 절반이다.`);
+      sfx('shield');
+      const m = this.foePlays('cast');
+      this.refresh();
+      this.time.delayedCall(m.end, () => this.nextTurn());
+      return;
+    }
+    // 힘을 모았다가 다음에 두 배로 친다 (방어로 대비)
+    if (plan === 'charge') {
       this.log(`${e.name}이(가) 힘을 모으고 있다! (다음 공격 2배, 방어하세요)`);
+      sfx('charge');
       const m = this.foePlays('cast');
       if (this.foe) {
         this.foe.isCharged = true;
@@ -661,8 +676,8 @@ export class BattleScene extends Phaser.Scene {
     const f = this.foeAt;
     const { hit, end } = this.foePlays('attack', { dist: f.x - f.w * 0.36 - 268 });
     const heavy = this.foe && this.foe.action.def.quake;
-    let dodge = Phaser.Math.Clamp((s.stats.agi - e.spd) * 0.02, 0, 0.3);
-    if (e.blind > 0) { e.blind -= 1; dodge += 0.45; }
+    const dodge = dodgeChance(s, e);
+    if (e.blind > 0) e.blind -= 1;
     const strong = e.charged;
     e.charged = false;
     if (Math.random() < dodge) {
@@ -670,24 +685,30 @@ export class BattleScene extends Phaser.Scene {
       this.time.delayedCall(hit, () => {
         this.log(`${e.name}의 공격을 피했다!`);
         this.popNumber('피함', 230, 220, 'miss');
+        sfx('miss');
         if (heavy && this.fx) this.fx.quake(290, 424);
       });
     } else {
-      let dmg = Math.max(1, Math.round(e.atk * rand(0.85, 1.15)) - Math.floor(s.stats.vit / 5));
-      if (strong) dmg *= 2;
-      if (this.player.defending) dmg = Math.ceil(dmg / 2);
-      if (this.player.guard > 0) dmg = Math.ceil(dmg / 2);
+      const dmg = enemyDamage(s, e, { defending: this.player.defending, guarded: this.player.guard > 0, strong }, rand(0.85, 1.15));
       s.hp = Math.max(0, s.hp - dmg);
       const blocked = this.player.defending;
+      // 버릇: 마력 태우기, 흡혈
+      const burn = e.trait === 'manaburn' ? Math.min(s.mp, blocked ? 3 : 7) : 0;
+      s.mp -= burn;
+      const sip = e.trait === 'leech' ? Math.min(e.maxHp - e.hp, Math.round(dmg * 0.6)) : 0;
+      e.hp += sip;
       this.time.delayedCall(hit, () => {
         this.rioPlays(blocked ? 'block' : 'hurt');
+        sfx(blocked ? 'block' : 'hurt', { rate: strong ? 0.8 : 1 });
         if (this.fx) {
           if (blocked) this.fx.shield(278, 296, true);
           else this.fx.thump(256, 300, strong);
           if (heavy) this.fx.quake(290, 424);
         }
         this.showRioHp();
-        this.log(`${e.name}의 ${strong ? '강한 ' : ''}공격! ${dmg} 피해.`);
+        this.log(`${e.name}의 ${strong ? '강한 ' : ''}공격! ${dmg} 피해.${burn ? ` MP -${burn}.` : ''}${sip ? ` HP를 ${sip} 빨아들였다.` : ''}`);
+        if (sip) { this.shown.foe = e.hp; this.popNumber(`+${sip}`, 700, 230, 'heal'); }
+        this.refresh();
         this.cameras.main.shake(strong ? 260 : 120, strong ? 0.012 : 0.006);
         this.popNumber(dmg, 230, 220, strong ? 'hurt big' : 'hurt');
       });
@@ -706,6 +727,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.over) return;
     this.over = true;
     this.clearMenu();
+    sfx('win', { delay: 0.5 });
     // 쓰러진 적은 가라앉으며 사라짐
     if (this.foe) {
       const f = this.foeAt;
@@ -730,11 +752,14 @@ export class BattleScene extends Phaser.Scene {
       keys.forEach((k) => { s.stats[k] += e.exp; });
       msgs.push(`처음 이긴 상대라 깨달음을 얻었다. ${keys.map((k) => `${STATS[k].name} +${e.exp}`).join(', ')}`);
     }
+    s.marks.win = true;
+    const up = s.fightExp(e.exp);
+    if (up.gain) msgs.push(`싸우며 배운 것이 쌓였다. ${STATS[up.stat].name} +${up.gain}`);
     if (this.spiritId) s.addBond(this.spiritId, e.boss ? 5 : 1);
     if (e.boss) {
       s.guardians[this.monsterType] = true;
       if (e.final) msgs.push('숲의 심장지기가 등불을 인정했다. 숲 가장 깊은 곳의 빛이 리오의 등불에 옮겨붙었다.');
-      else msgs.push('수문장이 길을 비켜 주었다. 더 깊은 숲으로 갈 수 있다.');
+      else msgs.push('수문장이 길을 비켜 주었다. 수련 한계도 10 올랐다.');
       if (e.final) s.lampAtk += 5;
     }
     if (this.spawnKey) s.defeatedToday[this.spawnKey] = true;
@@ -789,6 +814,7 @@ export class BattleScene extends Phaser.Scene {
 
   lose() {
     this.over = true;
+    sfx('lose');
     this.clearMenu();
     if (this.rio) this.rio.stance = 'down';
     const s = this.state;

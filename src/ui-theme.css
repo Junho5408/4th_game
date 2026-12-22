@@ -345,6 +345,10 @@ kbd {
   background: radial-gradient(50% 70% at 50% 50%, rgba(10,20,16,.85), transparent); text-shadow: 0 3px 0 #6b4512, 0 0 30px rgba(244,162,60,.45); }
 .banner.lose h2 { color: #e6d7ff; text-shadow: 0 3px 0 #2a1c48; }
 
+/* 몬스터 버릇 귀띔 */
+.trait { word-break: keep-all; margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--mute); }
+.trait b { color: #ffc98a; margin-right: 5px; }
+
 /* 알림은 열린 메뉴의 어두운 막보다 위에 */
 .toasts { z-index: 50; }
 .act.static { cursor: default; }
@@ -433,3 +437,48 @@ kbd {
 #ui-layer .mapcard.nav { cursor: pointer; }
 #ui-layer .mapcard.sel { border-color: var(--brass-hi); box-shadow: 0 0 0 2px var(--brass-hi), 0 0 16px rgba(244,162,60,.5); }
 #ui-layer .mapcard.unseen, #ui-layer .mapcard.off { filter: saturate(.5) brightness(.75); }
+
+/* ---------- 이야기 장면 ---------- */
+.story-root { z-index: 60; }
+.story-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,9,.35), rgba(6,12,9,.2) 45%, rgba(6,12,9,.8)); }
+.story-art { position: absolute; inset: 0; background-size: cover; background-position: center; animation: story-in 1.2s ease-out; }
+.story-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, rgba(6,12,9,.75)); }
+@keyframes story-in { from { opacity: 0; } to { opacity: 1; } }
+.story-box { left: 60px; right: 60px; bottom: 28px; height: 150px; padding: 20px 26px; display: grid; grid-template-columns: 108px 1fr; gap: 22px; align-items: center; cursor: pointer; animation: none; }
+.story-face { width: 108px; height: 108px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #e9dcc0;
+  border: 2px solid var(--brass); box-shadow: 0 0 0 4px var(--ink), 0 0 0 5px rgba(214,165,76,.5); }
+.story-face img { width: 100%; height: 100%; object-fit: cover; }
+.story-face:has(.story-orb) { background: #1a2c26; }
+.story-orb { width: 34px; height: 34px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px 6px currentColor, 0 0 34px 14px currentColor; animation: blink 2s ease-in-out infinite; }
+.story-who { font-weight: 800; font-size: 17px; color: var(--brass-hi); margin-bottom: 5px; }
+.story-body p { margin: 0; font-size: 18.5px; line-height: 1.55; white-space: pre-line; word-break: keep-all; }
+.story-rest { opacity: 0; }
+.story-more { position: absolute; right: 20px; bottom: 14px; animation: blink 1s ease-in-out infinite; }
+.narration .story-box { grid-template-columns: 1fr; text-align: center; }
+.narration .story-face, .narration .story-who { display: none; }
+#ui-layer .story-skip { position: absolute; right: 24px; top: 20px; padding: 6px 14px; border-radius: 99px; font-size: 13.5px; color: var(--cream); background: rgba(16,32,25,.8); border: 1px solid rgba(214,165,76,.5); }
+
+/* ---------- 지금 할 일 ---------- */
+.goalcard { position: absolute; left: 16px; top: 104px; width: 262px; padding: 9px 13px 10px; border-radius: 12px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(16,32,25,.92), rgba(16,32,25,.74)); border-left: 3px solid var(--brass-hi); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+.goalcard .gt { display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.goalcard .gt svg.ico { width: 16px; height: 16px; }
+.goalcard .gt em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--brass-hi); white-space: nowrap; }
+.goalcard p { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--mute); word-break: keep-all; }
+.goalcard .warn { color: #ffcf9a; }
+
+/* ---------- 소리 ---------- */
+.sound-ctl { position: relative; }
+.sound-pop { position: absolute; right: 0; top: 56px; width: 226px; padding: 12px 14px; border-radius: 12px; z-index: 5;
+  background: rgba(16,32,25,.96); border: 1.5px solid var(--brass); box-shadow: 0 8px 18px rgba(0,0,0,.5); }
+.sound-pop label { display: grid; grid-template-columns: 46px 1fr 26px; gap: 8px; align-items: center; font-size: 13.5px; }
+.sound-pop label + label { margin-top: 8px; }
+.sound-pop input { width: 100%; accent-color: var(--brass-hi); }
+.title-sound { position: absolute; right: 18px; top: 16px; }
+
+/* ---------- 확인 창 ---------- */
+.ask { position: absolute; inset: 0; background: rgba(6,12,9,.72); z-index: 20; }
+.ask p { margin: 4px 0 14px; font-size: 16px; line-height: 1.55; word-break: keep-all; }
+
+.practice { height: 4px; margin-top: 5px; border-radius: 99px; background: rgba(0,0,0,.45); overflow: hidden; }
+.practice i { display: block; height: 100%; background: linear-gradient(90deg, #8a6a2c, var(--brass-hi)); }

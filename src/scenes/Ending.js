@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ENDINGS, STATS } from '../data.js';
 import { GameState, loadMemory } from '../state.js';
 import { mount, h, btn, keyNav } from '../dom.js';
+import { music, sfx } from '../sound.js';
 
 export class EndingScene extends Phaser.Scene {
   constructor() { super('Ending'); }
@@ -12,6 +13,8 @@ export class EndingScene extends Phaser.Scene {
     const e = ENDINGS[id];
     GameState.clearSave();
     s.recordEnding(id);
+    music('title');
+    sfx(id === 'plain' ? 'dawn' : 'win');
     const seen = loadMemory().endings.length;
     const stats = Object.entries(STATS).map(([k, v]) => `${v.name} ${s.stats[k]}`).join('   ');
     const guards = ['turtle', 'fox', 'oldtree', 'heartkeeper'].filter((g) => s.guardians[g]).length;

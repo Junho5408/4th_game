@@ -2,9 +2,11 @@ import Phaser from 'phaser';
 import { DAY_LIMIT, SEASON_TRIALS } from '../data.js';
 import { paintMap } from '../minimap.js';
 import { mount, h, icon, flames, itemArt } from '../dom.js';
+import { soundButton, sfx } from '../sound.js';
+import { currentGoal, trialWarning } from '../goals.js';
 
 // 이 장면들이 켜져 있으면 상단 표시줄을 숨긴다 (화면 전체를 쓰는 장면)
-const FULLSCREEN = ['Battle', 'Minigame', 'Ending', 'Title'];
+const FULLSCREEN = ['Battle', 'Minigame', 'Ending', 'Title', 'Story'];
 const RING = 2 * Math.PI * 35;
 
 // 화면 위쪽 상태 표시(날짜 다이얼, 행동력 불꽃, HP/MP), 아래쪽 상호작용 안내, 오른쪽 아래 알림
@@ -43,14 +45,15 @@ export class HudScene extends Phaser.Scene {
       h('div', { class: 'vitals' },
         h('div', { class: 'bar hp' }, icon('i-heart'), h('div', { class: 'track' }, this.hpFill), this.hpVal),
         h('div', { class: 'bar mp' }, icon('i-mana'), h('div', { class: 'track' }, this.mpFill), this.mpVal)),
-      h('div', { class: 'quick' }, mapBtn, bagBtn));
+      h('div', { class: 'quick' }, mapBtn, bagBtn, soundButton()));
+    this.goal = h('div', { class: 'goalcard' });
     this.prompt = h('div', { class: 'prompt', style: { display: 'none' } });
     this.toasts = h('div', { class: 'toasts' });
     // 왼쪽 아래 작은 지도: 지금 구역의 땅 모양과 리오 자리
     this.miniCanvas = h('canvas');
     this.miniDot = h('i', { class: 'me' });
     this.mini = h('div', { class: 'minimap', onclick: () => this.openMap() }, this.miniCanvas, this.miniDot);
-    root.append(this.hud, this.prompt, this.toasts, this.mini);
+    root.append(this.hud, this.goal, this.prompt, this.toasts, this.mini);
 
     const ev = this.game.events;
     const onState = () => this.refresh();
@@ -107,6 +110,7 @@ export class HudScene extends Phaser.Scene {
     this.root.style.display = full ? 'none' : '';
     // 메뉴가 열려 있을 때는 작은 지도를 숨긴다
     this.mini.style.display = this.scene.isActive('World') ? '' : 'none';
+    this.goal.style.display = this.scene.isActive('World') ? '' : 'none';
   }
 
   setPrompt(t) {
@@ -115,13 +119,14 @@ export class HudScene extends Phaser.Scene {
     this.lastPrompt = t;
     this.prompt.replaceChildren();
     if (!t) { this.prompt.style.display = 'none'; return; }
-    this.prompt.append(h('kbd', {}, 'Space'), t.replace(/^\[Space\]\s*/, ''));
+    this.prompt.append(h('kbd', {}, 'Space'), h('span', {}, t));
     this.prompt.style.display = '';
   }
 
   refresh() {
     const s = this.registry.get('state');
     if (!s) return;
+    this.showGoal(s);
     this.miniZone = null; // 등불, 수문장 표시가 바뀌었을 수 있으니 다시 그린다
     this.dayNum.replaceChildren(`${s.day}`, h('small', {}, '일'));
     const k = Math.min(1, s.day / DAY_LIMIT);
@@ -137,6 +142,26 @@ export class HudScene extends Phaser.Scene {
     this.mpFill.style.width = `${(100 * Math.max(0, s.mp)) / Math.max(1, s.maxMp)}%`;
     this.hpVal.textContent = `${s.hp}/${s.maxHp}`;
     this.mpVal.textContent = `${s.mp}/${s.maxMp}`;
+  }
+
+  // 지금 할 일. 목표를 이루면 알림과 함께 다음 목표로 바뀐다.
+  showGoal(s) {
+    const g = currentGoal(s);
+    const warn = trialWarning(s);
+    const count = g.count ? g.count(s) : null;
+    const key = `${g.id}/${count ? count[0] : ''}/${warn}`;
+    if (key === this.goalKey) return;
+    if (this.goalId && this.goalId !== g.id && this.goalDone && this.goalDone(s)) {
+      this.toast(`목표 달성: ${this.goalTitle}`);
+      sfx('learn', { vol: 0.6 });
+    }
+    this.goalKey = key;
+    this.goalId = g.id;
+    this.goalDone = g.done;
+    this.goalTitle = g.title;
+    this.goal.replaceChildren(
+      h('div', { class: 'gt' }, icon('mark'), h('b', {}, g.title), count ? h('em', {}, `${count[2]} ${count[0]}/${count[1]}`) : null),
+      h('p', {}, g.hint), warn ? h('p', { class: 'warn' }, warn) : '');
   }
 
   // 구역에 들어오면 가운데에 구역 이름을 잠깐 띄운다

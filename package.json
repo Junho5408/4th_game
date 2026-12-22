@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check:maps": "node tools/check_maps.mjs"
+    "check:maps": "node tools/check_maps.mjs",
+    "sim": "node tools/sim_balance.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

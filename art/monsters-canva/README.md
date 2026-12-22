@@ -42,3 +42,16 @@ simple shapes, three-quarter front view facing left".
 | shade.png | 등불 먹는 그림자 | MAHeWFjSRVw / MAHeWDVzTJA |
 | oldtree.png | 수문장 잠든 고목 | MAHeWI3tT5s / MAHeWCqf0Zs |
 | heartkeeper.png | 숲의 심장지기 | MAHeWM7HjTY / MAHeWPsD6IU |
+
+## 3차 몬스터 (버릇이 있는 6종)
+
+2차와 같은 방식입니다.
+
+| 파일 | 몬스터 | Canva media id (배경 제거본 / 원본) |
+|---|---|---|
+| hedgehog.png | 꽃가시 고슴도치 | MAHeahO3gyk / MAHeakWiZeY |
+| crab.png | 달소라 집게 | MAHeaqVs6kw / MAHealITMJM |
+| tome.png | 굶주린 마법책 | MAHearZikps / MAHearIluB0 |
+| bat.png | 수정 박쥐 | MAHeagJPPk8 / MAHeansW8Kk |
+| sentinel.png | 이끼 석상 | MAHeaiNDoF8 / MAHeai7au2k |
+| beetle.png | 불씨 딱정벌레 | MAHeakWELXA / MAHearfpR0U |

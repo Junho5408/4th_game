@@ -21,6 +21,7 @@ export const HD_KEYS = [
   'reeds', 'lilypad', 'bigshroom', 'rootarch', 'shrine', 'plank', 'elder',
   'signpost', 'bane', 'crystal', 'wing', 'seed', 'sap', 'gloom', 'petal', 'berry', 'acorn', 'frost',
   'book_moss', 'book_mist', 'book_star', 'rbook_1', 'rbook_2',
+  'enemy_hedgehog', 'enemy_crab', 'enemy_tome', 'enemy_bat', 'enemy_sentinel', 'enemy_beetle',
   'enemy_toad', 'enemy_moth', 'enemy_rootling', 'enemy_shade', 'map_fox', 'map_oldtree', 'map_heartkeeper',
   'fx_light', 'fx_groundvar', 'fx_petal', 'fx_dust',
   'ui_panel', 'ui_button', 'ui_button_hover', 'ui_button_disabled',

@@ -4,6 +4,7 @@ import { GameState } from '../state.js';
 import {
   mount, h, icon, panelEl, actRow, itemArt, keyNav, btn, apCost,
 } from '../dom.js';
+import { sfx } from '../sound.js';
 
 const PAGE = 7;
 const MAX_UNITS = 4;
@@ -82,7 +83,7 @@ export class AlchemyScene extends Phaser.Scene {
       return actRow({
         art: itemArt(r.out), title: out.name, desc: out.desc || '', key: `r-${r.out}`,
         cls: `compact ${this.pick === r ? 'picked' : ''} ${ok ? '' : 'faded'}`,
-        cost: ok ? h('span', { class: 'chipc ok' }, '만들 수 있음') : h('span', { class: 'dimtext', style: { fontSize: '12px' } }, '재료 부족'),
+        cost: !s.dosesLeft(r.out) ? h('span', { class: 'dimtext', style: { fontSize: '12px' } }, '지금은 한계') : ok ? h('span', { class: 'chipc ok' }, '만들 수 있음') : h('span', { class: 'dimtext', style: { fontSize: '12px' } }, '재료 부족'),
         onClick: () => { this.pick = r; this.message = ''; this.render(); },
       });
     });
@@ -99,6 +100,8 @@ export class AlchemyScene extends Phaser.Scene {
       const heatKnown = s.heatKnown[r.out] != null ? r.heat : null;
       detail = [
         h('div', { class: 'brew-head' }, itemArt(r.out, 'big'), h('div', {}, h('div', { class: 'name' }, out.name), h('div', { class: 'muted' }, out.desc || ''))),
+        out.max ? h('div', { class: 'note', style: { marginTop: '8px' } },
+          `효과를 본 횟수 ${s.doses[r.out] || 0}/${s.doseMax(r.out)}${s.dosesLeft(r.out) ? '' : ' · 수문장을 이기면 늘어날 수 있어요'}`) : null,
         h('div', { class: 'rule' }),
         h('div', { class: 'head' }, '재료'),
         h('div', { class: 'chips' }, this.needChips(r.need)),
@@ -141,7 +144,7 @@ export class AlchemyScene extends Phaser.Scene {
           btn('비우기', () => { this.pot = {}; this.render(); }, { cls: 'small ghost', disabled: !units, key: 'empty' })),
         h('div', { class: 'head', style: { marginTop: '6px' } }, '불 세기'),
         this.heatButtons((i) => this.experiment(i), ok, null),
-        hints.length ? h('div', { class: 'hints' }, h('div', { class: 'head' }, '할머니 마녀의 쪽지'),
+        hints.length ? h('div', { class: 'hints' }, h('div', { class: 'head' }, '스승님의 쪽지'),
           hints.map((r) => h('div', {}, `· ${r.hint}`))) : null));
   }
 
@@ -150,6 +153,7 @@ export class AlchemyScene extends Phaser.Scene {
     if (!s.canCraft(recipe) || !s.spendAp(ALCHEMY_AP)) return;
     const res = s.craft(recipe, heat);
     if (res.heatOk) s.heatKnown[recipe.out] = true;
+    sfx('brew');
     this.message = `${res.item.name} 완성! 품질 ${res.grade} (${res.effect})${res.heatOk ? '  불 세기가 딱 맞았다!' : ''}`;
     this.bad = false;
     this.game.events.emit('state-changed');
@@ -158,17 +162,25 @@ export class AlchemyScene extends Phaser.Scene {
 
   experiment(heat) {
     const s = this.state;
-    if (!s.spendAp(ALCHEMY_AP)) return;
     const need = { ...this.pot };
-    this.pot = {};
     const recipe = GameState.findRecipe(need);
+    if (recipe && !s.dosesLeft(recipe.out)) {
+      this.message = `${ITEMS[recipe.out].name}은(는) 지금은 더 들지 않아요. 수문장을 이기면 늘어날 수 있어요.`;
+      this.bad = true;
+      this.render();
+      return;
+    }
+    if (!s.spendAp(ALCHEMY_AP)) return;
+    this.pot = {};
     if (recipe) {
       const res = s.craft(recipe, heat);
       if (res.heatOk) s.heatKnown[recipe.out] = true;
+      sfx(res.learned ? 'learn' : 'brew');
       this.message = `${res.learned ? '새 레시피 발견! ' : ''}${res.item.name} 완성! 품질 ${res.grade} (${res.effect})`;
       this.bad = false;
     } else {
       const burnt = s.failExperiment(need);
+      sfx('burst');
       this.message = `펑! 아무것도 되지 않았다. ${ITEMS[burnt].name} 하나가 타 버렸다.`;
       this.bad = true;
     }

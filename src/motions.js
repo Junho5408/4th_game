@@ -197,6 +197,7 @@ const FOE_ATTACKS = {
 export const FOE_STYLE = {
   slime: 'leap', toad: 'leap', shroom: 'leap', rootling: 'leap',
   moth: 'swoop', wisp: 'swoop', shade: 'swoop', fox: 'charge',
+  hedgehog: 'leap', crab: 'charge', tome: 'charge', bat: 'swoop', sentinel: 'heavy', beetle: 'charge',
   turtle: 'heavy', oldtree: 'heavy', heartkeeper: 'heavy',
 };
 

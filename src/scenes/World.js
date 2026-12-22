@@ -8,7 +8,11 @@ import {
 import { MAPS, GATHER, SPAWNS, arrival } from '../maps.js';
 import { terrainOf } from '../terrain.js';
 import { drawTerrain } from '../ground.js';
+import { music, sfx } from '../sound.js';
+import { tellStory, pendingStory } from './Story.js';
 
+// 구역별 배경음악
+const MUSIC = { yard: 'yard', hill: 'yard', lake: 'yard', moss: 'forest', ruins: 'forest', swamp: 'forest', cave: 'cave', shrine: 'cave', heart: 'cave', hollow: 'cave' };
 const SPEED = 175;
 const TALK_RANGE = 56;
 // 구역 그림이 아직 없을 때: 이끼 골짜기 그림에 색을 입혀 쓴다
@@ -114,6 +118,7 @@ export class WorldScene extends Phaser.Scene {
     this.darkness = null;
     this.playerGlow = null;
     this.warping = false;
+    this.telling = null;
     this.physics.world.setBounds(0, 0, map.w, map.h);
     drawTerrain(this, this.terrain, this.look(ZONES[zone].ground));
 
@@ -166,18 +171,35 @@ export class WorldScene extends Phaser.Scene {
       // 전투에서 도망친 직후 같은 몬스터와 바로 다시 붙지 않도록 잠깐 유예
       this.graceUntil = this.time.now + 1500;
       this.refreshNodes();
+      music(MUSIC[zone]);
+      this.nextStory();
       this.game.events.emit('state-changed');
     };
     this.events.on('resume', onResume);
     this.events.once('shutdown', () => this.events.off('resume', onResume));
 
     this.cameras.main.fadeIn(260, 10, 14, 12);
+    music(MUSIC[zone]);
+    this.nextStory();
     this.game.events.emit('state-changed');
     // 상단 표시(Hud)가 같은 순간에 만들어지므로 한 박자 뒤에 알린다
     this.time.delayedCall(80, () => this.game.events.emit('zone', {
       name: ZONES[zone].name,
       sub: ZONES[zone].desc,
     }));
+  }
+
+  // 이야기할 것이 있으면 잠깐 뒤에 보여 준다 (하나가 끝나면 resume 에서 다음 것을 찾는다)
+  nextStory() {
+    if (this.telling || !pendingStory(this.state)) return;
+    this.telling = this.time.delayedCall(350, () => {
+      this.telling = null;
+      const id = pendingStory(this.state);
+      if (!id || this.warping || !this.scene.isActive()) return;
+      this.player.setVelocity(0, 0);
+      this.game.events.emit('prompt', '');
+      tellStory(this, id);
+    });
   }
 
   // 구역 그림 키: 전용 그림이 없으면 대신 쓸 그림과 색
@@ -524,6 +546,7 @@ export class WorldScene extends Phaser.Scene {
       act: () => {
         if (!lit()) {
           this.state.lamps[zone] = true;
+          sfx('lamp');
           img.clearTint();
           light();
           this.game.events.emit('toast', '등불 이정표가 켜졌다! 이제 다른 이정표에서 여기로 바로 올 수 있어요.');
@@ -545,6 +568,7 @@ export class WorldScene extends Phaser.Scene {
           act: () => {
             if (this.warping) return;
             this.warping = true;
+            sfx('gate');
             this.player.setVelocity(0, 0);
             const cam = this.cameras.main;
             cam.fadeOut(220, 10, 14, 12);
@@ -605,6 +629,9 @@ export class WorldScene extends Phaser.Scene {
           this.game.events.emit('toast', `${sp.name}이(가) 동료가 되었다! 전투에서 함께 싸웁니다.`);
           this.buildPartner();
           this.game.events.emit('state-changed');
+          sfx('learn');
+          this.player.setVelocity(0, 0);
+          tellStory(this, id);
         },
         spirit: id,
       });
@@ -783,6 +810,7 @@ export class WorldScene extends Phaser.Scene {
     }
     // 발을 디딜 때마다 흙먼지
     const step = this.walker ? this.walker.stepped : moving && this.time.now > this.nextDust;
+    if (step) sfx('step', { vol: 0.16, rate: 0.9 + Math.random() * 0.2 });
     if (step && this.textures.exists('fx_dust')) {
       this.nextDust = this.time.now + 180;
       const d = this.add.image(this.player.x + Phaser.Math.Between(-5, 5), foot, 'fx_dust')
@@ -838,7 +866,8 @@ export class WorldScene extends Phaser.Scene {
     if (!once && !this.needAp(GATHER_AP)) return;
     const got = this.state.gather(zone, index);
     const text = got.map(([id, n]) => `${ITEMS[id].name} ${n}개`).join(', ');
-    this.game.events.emit('toast', { text: `${text}를 얻었다.${got.length > 1 ? ' (희귀 재료!)' : ''}`, item: got[0] && got[0][0] });
+    this.game.events.emit('toast', { text: `${text}을(를) 얻었다.${got.length > 1 ? ' (희귀 재료!)' : ''}`, item: got[0] && got[0][0] });
+    sfx(once || got.length > 1 ? 'learn' : 'pick');
     if (once) {
       const node = this.nodes.find((n) => n.index === index);
       if (node) { node.img.destroy(); node.disabled = true; node.gone = true; }
@@ -851,6 +880,7 @@ export class WorldScene extends Phaser.Scene {
   travel(zone, spawnAt) {
     if (this.warping) return;
     this.warping = true;
+    sfx('gate');
     this.player.setVelocity(0, 0);
     this.game.events.emit('prompt', '');
     this.cameras.main.fadeOut(200, 10, 14, 12);
@@ -874,7 +904,10 @@ export class WorldScene extends Phaser.Scene {
     this.player.setVelocity(0, 0);
     this.registry.set('returnAt', { x: this.player.x, y: this.player.y + this.footOffset() });
     this.game.events.emit('prompt', '');
-    this.scene.pause();
-    this.scene.launch('Battle', { type, key });
+    // 수문장과는 처음 만날 때 이야기를 나눈다
+    tellStory(this, type, () => {
+      this.scene.pause();
+      this.scene.launch('Battle', { type, key });
+    });
   }
 }
