@@ -2,14 +2,15 @@ import Phaser from 'phaser';
 import { ZONES, MONSTERS } from '../data.js';
 import { MAPS, arrival } from '../maps.js';
 import { paintMap } from '../minimap.js';
+import { currentGoal, goalSpot } from '../goals.js';
 import {
-  mount, h, icon, panelEl, keyNav, btn,
+  mount, h, icon, keyNav, btn, sceneArt,
 } from '../dom.js';
 
-const X = (c) => 34 + c * 199;
-const Y = (r) => 58 + r * 146;
+const X = (c) => 8 + c * 260;
+const Y = (r) => 92 + r * 158;
 const CARD_W = 164;
-const CARD_H = 116;
+const CARD_H = 126;
 
 // 숲 지도 (M 키): 구역들이 어떻게 이어졌는지 보여 준다.
 // 등불 이정표에서 열면(travel) 불을 켜 둔 다른 구역으로 바로 갈 수 있다. 행동력은 들지 않는다.
@@ -21,21 +22,25 @@ export class WorldMapScene extends Phaser.Scene {
   create() {
     const s = this.registry.get('state');
     this.root = mount(this, 'map-root');
-    this.nav = keyNav(this, this.root, { back: () => this.close(), columns: 4 });
+    this.nav = keyNav(this, this.root, { back: () => this.close() });
     const onKey = (e) => { if (e.code === 'KeyM' && !e.repeat) this.close(); };
     window.addEventListener('keydown', onKey);
     this.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
 
     const ids = Object.keys(ZONES).sort((a, b) => ZONES[a].at[1] - ZONES[b].at[1] || ZONES[a].at[0] - ZONES[b].at[0]);
-    const p = panelEl({ x: 40, y: 30, w: 880, hgt: 590, title: '숲 지도', iconName: 'map' },
+    const goal = goalSpot(s);
+    this.goalZone = goal && goal.zone;
+    this.root.replaceChildren(
+      sceneArt('map_paper'),
+      h('header', { class: 'page-head bare' }, h('h2', {}, '숲 지도'), h('div', { class: 'spacer' }),
+        h('span', { class: 'chipc' }, h('i', { class: 'goal-dot' }), currentGoal(s).title)),
       this.links(s),
-      ids.map((id) => this.card(s, id)),
-      h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '16px' } },
-        h('div', { class: 'muted', style: { flex: 1, fontSize: '14px' } }, this.travel
+      ...ids.map((id) => this.card(s, id)),
+      h('footer', { class: 'page-foot' },
+        h('div', { class: 'lead' }, this.travel
           ? '불을 켠 이정표가 있는 곳을 고르면 바로 이동해요. 행동력은 들지 않아요.'
           : '구역마다 있는 등불 이정표에 불을 켜면, 이정표끼리 바로 오갈 수 있어요.'),
         btn('닫기', () => this.close(), { iconName: 'back', key: 'close' })));
-    this.root.replaceChildren(h('div', { class: 'veil dark' }), p);
     this.nav.refresh();
   }
 
@@ -44,7 +49,7 @@ export class WorldMapScene extends Phaser.Scene {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'maplinks');
-    svg.setAttribute('viewBox', '0 0 880 590');
+    svg.setAttribute('viewBox', '0 0 960 640');
     const done = new Set();
     const mid = ([c, r]) => [X(c) + CARD_W / 2, Y(r) + CARD_H / 2];
     Object.entries(MAPS).forEach(([a, m]) => m.exits.forEach((e) => {
@@ -69,7 +74,7 @@ export class WorldMapScene extends Phaser.Scene {
     const lit = !!s.lamps[id];
     const can = this.travel && lit && !here;
     const thumb = h('canvas');
-    if (seen) paintMap(thumb, id, s, 146, 62);
+    if (seen) paintMap(thumb, id, s, 146, 70);
     const note = here ? '지금 여기' : !s.canEnter(id) ? `${MONSTERS[z.open].name} 너머` : seen ? z.desc : '아직 가 보지 않은 곳';
     return h('button', {
       class: `mapcard ${here ? 'here' : ''} ${seen ? '' : 'unseen'} ${can ? 'nav' : ''} ${this.travel && !can && !here ? 'off' : ''}`,
@@ -79,7 +84,8 @@ export class WorldMapScene extends Phaser.Scene {
     },
     h('div', { class: 'thumb' }, seen ? thumb : icon('map')),
     h('b', {}, lit ? icon('lantern', 'tiny') : null, z.name),
-    h('span', {}, note));
+    h('span', {}, note),
+    this.goalZone === id ? h('i', { class: 'goal-dot', title: '지금 목표가 있는 곳' }) : null);
   }
 
   go(id) {

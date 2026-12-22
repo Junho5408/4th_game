@@ -1,6 +1,9 @@
 // 지금 할 일. 화면 왼쪽에 하나씩 보여 준다. 앞에서부터 아직 못 한 첫 번째가 지금 목표다.
 // 처음 며칠은 게임을 익히는 순서로, 그 뒤는 이야기의 큰 목표로 이어진다.
-import { ARCHWITCH_QUESTS, ARCHWITCH_STAT_TOTAL, DAY_LIMIT, SEASON_TRIALS } from './data.js';
+import {
+  ARCHWITCH_QUESTS, ARCHWITCH_STAT_TOTAL, DAY_LIMIT, SEASON_TRIALS, SPIRITS, RECIPES,
+} from './data.js';
+import { MAPS, GATHER, SPAWNS } from './maps.js';
 
 // 며칠 지난 저장에서는 배우기 목표를 건너뛴다
 const late = (s) => s.day > 12;
@@ -28,7 +31,7 @@ export const GOALS = [
     id: 'stats', title: '등불 심사 준비하기', hint: '남은 날 동안 리오를 더 키우세요.',
     count: (s) => [s.statTotal, ARCHWITCH_STAT_TOTAL, '스탯 합계'], done: (s) => s.statTotal >= ARCHWITCH_STAT_TOTAL,
   },
-  { id: 'final', title: `${DAY_LIMIT}일째 밤 맞이하기`, hint: '준비는 끝났어요. 하고 싶은 일을 하며 심사의 밤을 기다리세요.', done: () => false },
+  { id: 'final', title: `${DAY_LIMIT}일째 밤 맞이하기`, hint: '준비는 끝났어요. 오두막에서 심사를 앞당기거나, 남은 날을 천천히 보내세요.', done: () => false },
 ];
 
 export const currentGoal = (s) => GOALS.find((g) => !g.done(s));
@@ -39,4 +42,68 @@ export function trialWarning(s) {
   if (!day || day - s.day > 7) return '';
   const lack = SEASON_TRIALS[day].need - s.statTotal;
   return lack > 0 ? `계절 시험까지 스탯 합계 ${lack} 더 필요해요.` : '';
+}
+
+// ---------- 목표가 있는 곳 (맵과 지도에 표시) ----------
+const hut = () => ({ zone: 'yard', x: MAPS.yard.hut[0], y: MAPS.yard.hut[1] + 14 });
+const village = () => ({ zone: 'yard', x: MAPS.yard.village[0], y: MAPS.yard.village[1] });
+const guard = (g) => {
+  const zone = Object.keys(MAPS).find((z) => MAPS[z].exits.some((e) => e.need === g && e.guard));
+  const [x, y] = MAPS[zone].exits.find((e) => e.need === g && e.guard).guard;
+  return { zone, x: x - 20, y: y - 10 };
+};
+// 지금 캘 수 있는 그 재료: 지금 구역에서 먼저 찾고, 같은 구역이면 가까운 것
+function node(s, item, from) {
+  const all = Object.keys(GATHER).filter((z) => s.canEnter(z)).flatMap((zone) => GATHER[zone]
+    .map((n, i) => ({ zone, x: n.x, y: n.y, i })).filter((n) => s.nodeItem(zone, n.i) === item && s.canGather(zone, n.i)));
+  const far = (n) => (n.zone === s.zone ? 0 : 1e6) + (from ? Math.hypot(n.x - from.x, n.y - from.y) : 0);
+  return all.sort((a, b) => far(a) - far(b))[0] || null;
+}
+// 만들 재료가 다 있으면 오두막, 아니면 모자란 재료가 나는 곳
+function craft(s, out, from) {
+  const r = RECIPES.find((q) => q.out === out);
+  const lack = Object.keys(r.need).find((id) => s.count(id) < r.need[id]);
+  return lack ? node(s, lack, from) : hut();
+}
+const SPOTS = {
+  gather: (s, at) => node(s, 'herb', at),
+  train: hut,
+  craft: (s, at) => craft(s, 'potion', at),
+  win: (s, at) => SPAWNS.yard.map((m, i) => ({ zone: 'yard', x: m.x, y: m.y, type: m.type, i }))
+    .filter((m) => m.type === 'slime' && !s.defeatedToday[`yard:${m.i}`])
+    .sort((a, b) => (at ? Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y) : 0))[0] || hut(),
+  sleep: hut,
+  village,
+  bandi: (s, at) => (s.hasAll(SPIRITS.bandi.want) ? { zone: 'yard', x: SPIRITS.bandi.x, y: SPIRITS.bandi.y } : node(s, 'herb', at)),
+  quest: village,
+  wick: (s, at) => craft(s, 'wick', at),
+  turtle: () => guard('turtle'),
+  fox: () => guard('fox'),
+  oldtree: () => guard('oldtree'),
+  heartkeeper: () => ({ zone: 'heart', x: MAPS.heart.keeper[0], y: MAPS.heart.keeper[1] + 6 }),
+  trust: village,
+  stats: hut,
+  final: hut,
+};
+
+// 지금 목표가 있는 곳 { zone, x, y }. at: 리오가 선 자리 (가까운 것을 고를 때)
+export function goalSpot(s, at) { return SPOTS[currentGoal(s).id](s, at); }
+
+// 지금 구역에서 목표 쪽으로 가려면 어디로 가야 하는지 { x, y, exit }. 다른 구역이면 그쪽으로 이어진 출구
+export function goalStep(s, at) {
+  const goal = goalSpot(s, at);
+  if (!goal) return null;
+  if (goal.zone === s.zone) return { x: goal.x, y: goal.y, exit: false };
+  const first = { [s.zone]: null };
+  const queue = [s.zone];
+  while (queue.length) {
+    const z = queue.shift();
+    for (const e of MAPS[z].exits) {
+      if (e.to in first || (e.need && !s.guardians[e.need])) continue;
+      first[e.to] = first[z] || e;
+      if (e.to === goal.zone) return { x: first[e.to].at[0], y: first[e.to].at[1], exit: true };
+      queue.push(e.to);
+    }
+  }
+  return null;
 }

@@ -15,6 +15,8 @@ export const HD_KEYS = [
   'witch_down_body', 'witch_down_leg_a', 'witch_down_leg_b',
   'witch_up_body', 'witch_up_leg_a', 'witch_up_leg_b',
   'witch_side_body', 'witch_side_leg_a', 'witch_side_leg_b',
+  'witch_front34_body', 'witch_front34_leg_a', 'witch_front34_leg_b',
+  'witch_back34_body', 'witch_back34_leg_a', 'witch_back34_leg_b',
   'swampground', 'swamptree', 'heartground', 'hearttree',
   'watertile', 'cavefloor', 'caverock', 'ruinfloor',
   'lamp', 'cavegate', 'well', 'fence', 'boat', 'scarecrow', 'pillar', 'ruinwall', 'owl', 'crystals', 'stalagmite', 'thorns',
@@ -27,6 +29,11 @@ export const HD_KEYS = [
   'ui_panel', 'ui_button', 'ui_button_hover', 'ui_button_disabled',
   'icon_day', 'icon_ap', 'icon_hp', 'icon_mp',
 ];
+// 계절 그림 (tools/art/make_seasons.py): 앞뜰, 언덕, 호숫가의 나무와 풀이 가을에는 물들고 겨울에는 눈에 덮인다
+const SEASONAL = ['tree', 'grass', 'deco_bush', 'deco_grass', 'deco_flowers', 'deco_fern'];
+const SEASON_LOOK = ['', '', '_autumn', '_winter'];
+HD_KEYS.push(...SEASONAL.flatMap((k) => [`${k}_autumn`, `${k}_winter`]));
+export const seasonKey = (key, i) => (SEASONAL.includes(key) ? key + SEASON_LOOK[i] : key);
 const HD = new Set(HD_KEYS);
 // 반투명 그림자/얼룩은 손실 압축(WebP)에서 알파가 깨져 PNG 로 둔다
 const PNG_KEYS = new Set(['fx_groundvar']);

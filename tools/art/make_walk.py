@@ -1,6 +1,7 @@
-"""맵에서 걷는 리오: 앞/뒤/옆 그림을 '몸'과 '다리 두 개'로 나눈다.
+"""맵에서 걷는 리오: 앞/옆/뒤와 그 사이 비스듬한 그림을 '몸'과 '다리 두 개'로 나눈다.
 
-원화: art/canva-map/rio_map.png(앞), rio_map_back.png(뒤), rio_map_side.png(옆, 오른쪽을 봄)
+원화: art/canva-map/rio_map.png(앞), rio_map_back.png(뒤), rio_map_side.png(옆, 오른쪽을 봄),
+      rio_map_front34.png(비스듬한 앞), rio_map_back34.png(비스듬한 뒤)
 결과: public/assets/hd/witch_<방향>_{body,leg_a,leg_b}.webp (셋 다 같은 크기, 0,0 에 겹침)
       src/walkRig.js (엉덩이/무릎/발목 높이, 다리 위치 등 숫자)
 
@@ -21,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'public' / 'assets' / 'hd'
 HEIGHT = 66  # 논리 키 (make_hd.py 의 witch 와 같음)
 DENSITY = 4  # 메시로 휘어 그리므로 화면(3배)보다 조금 넉넉하게
-SRC = {'down': 'rio_map.png', 'up': 'rio_map_back.png', 'side': 'rio_map_side.png'}
+SRC = {'down': 'rio_map.png', 'up': 'rio_map_back.png', 'side': 'rio_map_side.png',
+       'front34': 'rio_map_front34.png', 'back34': 'rio_map_back34.png'}
 # 그림 높이에 대한 비율: 치마 속 엉덩이, 무릎, 발목
 HIP, KNEE, ANKLE = 0.70, 0.835, 0.955
 
@@ -46,7 +48,10 @@ def main():
         a = np.asarray(img).copy()
         alpha = a[..., 3] > 40
         h, w = alpha.shape
-        width = np.array([(int(np.ptp(np.nonzero(r)[0])) + 1) if r.any() else 0 for r in alpha])
+        if d.endswith('34'):  # 비스듬한 그림은 두 다리가 벌어져 있어 칠해진 칸 수로 잰다
+            width = alpha.sum(axis=1)
+        else:
+            width = np.array([(int(np.ptp(np.nonzero(r)[0])) + 1) if r.any() else 0 for r in alpha])
         # 아래에서 위로: 폭이 이미지 폭의 45% 를 넘는 첫 줄 = 치마 끝
         y = h - 1
         while y > h * 0.5 and width[y] < w * 0.45:
@@ -77,11 +82,11 @@ def main():
             leg_x.append(round(float(stock.mean()), 1))
             extend_up(leg, cut, round(h * HIP) - 10)
             Image.fromarray(leg, 'RGBA').save(OUT / f'witch_{d}_leg_{key}.webp', 'WEBP', quality=92)
-        info[d] = {'w': w, 'h': h, 'hip': round(h * HIP), 'knee': round(h * KNEE), 'ankle': round(h * ANKLE), 'legX': leg_x}
+        info[d] = {'w': w, 'h': h, 'hip': round(h * HIP), 'knee': round(h * KNEE), 'ankle': round(h * ANKLE), 'legX': leg_x, 'axis': round(sum(leg_x) / 2, 1)}
         print(d, 'cut', cut, info[d])
     lines = ',\n'.join(f'  {d}: {json.dumps(v)}' for d, v in info.items())
     js = ('// tools/art/make_walk.py 가 만든 파일. 고치지 말고 스크립트를 다시 실행하세요.\n'
-          '// 그림 픽셀 단위. hip/knee/ankle: 관절 높이, legX: 두 다리의 가로 위치\n'
+          '// 그림 픽셀 단위. hip/knee/ankle: 관절 높이, legX: 두 다리의 가로 위치, axis: 몸이 도는 축\n'
           f'export const WALK_DENSITY = {DENSITY};\n'
           f'export const WALK_RIG = {{\n{lines},\n}};\n')
     (ROOT / 'src' / 'walkRig.js').write_text(js, encoding='utf-8')

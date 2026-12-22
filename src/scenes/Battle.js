@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { enemyTexture, artScale, isHD } from '../sprites.js';
+import { enemyTexture, artScale } from '../sprites.js';
+import { SIDE } from '../view.js';
 import {
-  MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT, ELEMENTS, BEATS, SPIRITS, ZONES, TRAITS,
+  MONSTERS, SPELLS, ITEMS, STATS, DAY_LIMIT, ELEMENTS, BEATS, SPIRITS, TRAITS,
 } from '../data.js';
 import {
   elementMult, makeEnemy, advanceGauge, lampDamage, spellDamage, bombDamage, poisonDamage,
@@ -27,11 +28,13 @@ const savedSpeed = () => {
 const LOG_MAX = 150;
 // 상성 표시: 이 속성에 약한 쪽 (BEATS[공격] === 방어)
 const weakTo = (el) => Object.keys(BEATS).find((a) => BEATS[a] === el);
-// 새 구역 그림이 없을 때 전투 배경에 대신 쓸 그림과 색 (World 의 LOOK_FALLBACK 과 같은 뜻)
-const BG_FALLBACK = {
-  swampground: ['mossground', 0x9fb4c4], swamptree: ['darktree', 0x8fa0b8],
-  heartground: ['mossground', 0xe0c090], hearttree: ['darktree', 0xf0c080],
+// 구역별 전투 배경 그림 (public/assets/scenes)
+const BACKDROP = {
+  yard: 'bt_meadow', hill: 'bt_meadow', lake: 'bt_lake', moss: 'bt_moss', ruins: 'bt_ruins', cave: 'bt_cave',
+  swamp: 'bt_swamp', shrine: 'bt_shrine', heart: 'bt_heart', hollow: 'bt_hollow',
 };
+// 하늘이 트인 곳은 계절 빛을 입힌다 (봄, 여름은 그대로)
+const SEASON_TINT = { yard: [null, null, 0xffc890, 0xc4d8ff], hill: [null, null, 0xffc890, 0xc4d8ff], lake: [null, null, 0xffd8b0, 0xd0e0ff] };
 const HEIGHTS = {
   slime: 150, wisp: 200, shroom: 210, turtle: 250, toad: 190, moth: 210, fox: 270, rootling: 220, shade: 240,
   hedgehog: 165, crab: 170, tome: 195, bat: 165, sentinel: 235, beetle: 215, oldtree: 300, heartkeeper: 300,
@@ -52,7 +55,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // 전투에서는 고화질 리그 그림을 쓴다 (처음 한 번만 내려받음)
-  preload() { loadLive2D(this, this.monsterType); }
+  preload() {
+    loadLive2D(this, this.monsterType);
+    const bg = BACKDROP[this.state.zone];
+    if (!this.textures.exists(bg)) this.load.image(bg, `assets/scenes/${bg}.webp`);
+  }
 
   create() {
     const s = this.state;
@@ -101,18 +108,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   drawBackground(zone) {
-    const z = ZONES[zone] || ZONES.yard;
-    const pick = (key) => (this.textures.exists(key) || !BG_FALLBACK[key] ? [key, null] : BG_FALLBACK[key]);
-    const [ground, gt] = pick(z.ground);
-    const [treeKey, tt] = pick(z.tree);
-    const bg = this.add.tileSprite(0, 0, 960, 640, ground).setOrigin(0, 0).setTileScale(2 * artScale(ground));
-    if (gt) bg.setTint(gt);
-    for (let i = 0; i < 9; i += 1) {
-      const t = this.add.image(i * 120 + (i % 2) * 40 - 20, 130 + (i % 3) * 14, treeKey)
-        .setScale((isHD(treeKey) ? 1.25 : 2) * artScale(treeKey)).setOrigin(0.5, 1);
-      if (tt) t.setTint(tt);
+    const key = BACKDROP[zone];
+    if (this.textures.exists(key)) {
+      const bg = this.add.image(-SIDE, 0, key).setOrigin(0, 0).setScale(0.5);
+      const tint = SEASON_TINT[zone] && SEASON_TINT[zone][this.state.seasonIndex];
+      if (tint) bg.setTint(tint);
     }
-    this.add.rectangle(0, 0, 960, 640, 0x0b0907, 0.45).setOrigin(0, 0);
+    // 인물이 배경에서 떠 보이게 아주 조금만 어둡게
+    this.add.rectangle(-SIDE, 0, 960 + SIDE * 2, 640, 0x0b0907, 0.14).setOrigin(0, 0);
   }
 
   buildSpirit() {
@@ -242,10 +245,10 @@ export class BattleScene extends Phaser.Scene {
       const list = SPELLS.filter((sp) => s.spells.includes(sp.id));
       list.slice(page * PAGE, page * PAGE + PAGE).forEach((sp, i) => {
         const m = elementMult(sp.element, this.enemy.element);
-        const tag = m > 1 ? ' · 약점!' : m < 1 ? ' · 반감' : '';
+        const tag = m > 1 ? ', 약점!' : m < 1 ? ', 반감' : '';
         tiles.push(this.cmd({
           iconName: sp.heal ? 'heart-line' : (SPELL_ICON[sp.element] || 'spark'), title: sp.name, hot: `${i + 1}`,
-          desc: `MP ${sp.mp}${sp.element ? ` · ${ELEMENTS[sp.element]}` : ''}${tag}`,
+          desc: `MP ${sp.mp}${sp.element ? `, ${ELEMENTS[sp.element]}` : ''}${tag}`,
           cls: m > 1 ? 'good' : m < 1 ? 'poor' : '', disabled: s.mp < sp.mp, onClick: () => this.castSpell(sp),
         }));
       });
@@ -261,7 +264,7 @@ export class BattleScene extends Phaser.Scene {
       const known = SPELLS.filter((sp) => s.spells.includes(sp.id)).length;
       const items = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'use' && s.count(id) > 0).reduce((a, id) => a + s.count(id), 0);
       tiles.push(this.cmd({ iconName: 'lantern', title: '등불 치기', desc: '기본 공격', hot: '1', onClick: () => this.attack() }));
-      tiles.push(this.cmd({ iconName: 'spark', title: '마법', desc: `${known}개 · MP ${s.mp}`, hot: '2', onClick: () => this.showMenu('spell') }));
+      tiles.push(this.cmd({ iconName: 'spark', title: '마법', desc: `${known}개, MP ${s.mp}`, hot: '2', onClick: () => this.showMenu('spell') }));
       tiles.push(this.cmd({ iconName: 'flask', title: '아이템', desc: items ? `${items}개 있음` : '없음', hot: '3', onClick: () => this.showMenu('item') }));
       tiles.push(this.cmd({ iconName: 'shield', title: '방어', desc: '피해 절반', hot: '4', onClick: () => this.defend() }));
       foot = [h('span', {}, this.spiritId ? `${SPIRITS[this.spiritId].name}이(가) 함께 싸워요` : ''),
@@ -282,7 +285,7 @@ export class BattleScene extends Phaser.Scene {
     ui.ehp = h('span');
     ui.estatus = h('div', { class: 'status' });
     const weak = def.element ? weakTo(def.element) : null;
-    const enemyPlate = h('div', { class: 'plate', style: { left: '690px', top: '12px', width: '256px' } },
+    const enemyPlate = h('div', { class: 'plate', style: { left: '762px', top: '14px', width: '272px' } },
       h('div', { class: 'nm' }, def.name,
         def.element ? h('span', { class: `elem ${def.element}` }, icon(ELEM_ICON[def.element]), ELEMENTS[def.element]) : null,
         def.boss ? h('span', { class: 'elem boss' }, '수문장') : null),
@@ -301,7 +304,7 @@ export class BattleScene extends Phaser.Scene {
       ui.sfill = h('div', { class: 'fill' });
       spiritRow = h('div', { class: 'spirit-gauge' }, `${SPIRITS[this.spiritId].name} 필살기`, h('div', { class: 'track' }, ui.sfill));
     }
-    const playerPlate = h('div', { class: 'plate', style: { left: '24px', top: '462px', width: '304px' } },
+    const playerPlate = h('div', { class: 'plate', style: { left: '-74px', bottom: '14px', width: '312px' } },
       h('div', { class: 'me' },
         h('div', { class: 'portrait' }, h('img', { src: 'assets/ui/rio_portrait.webp', alt: '' })),
         h('div', {},
@@ -310,21 +313,20 @@ export class BattleScene extends Phaser.Scene {
           h('div', { class: 'track mp' }, ui.mfill),
           h('div', { class: 'nums' }, ui.php, ui.pmp))),
       spiritRow, ui.pstatus);
-    this.logEl = h('div', { class: 'log', style: { left: '338px', bottom: '14px', width: '208px' } });
+    this.logEl = h('div', { class: 'log', style: { left: '252px', bottom: '14px', width: '330px' } });
     this.cmdTab = h('div', { class: 'tab' });
     this.cmdBody = h('div');
-    const cmdPanel = h('div', { class: 'panel cmd-panel', style: { left: '556px', top: '426px', width: '388px', height: '200px', padding: '24px 14px 0' } },
+    const cmdPanel = h('div', { class: 'panel cmd-panel', style: { left: '640px', bottom: '14px', width: '394px', padding: '24px 14px 12px' } },
       this.cmdTab, this.cmdBody);
     // 화면 위아래를 살짝 어둡게 해서 글자가 잘 보이게
     ui.speed = h('button', { class: 'speedbtn', type: 'button', title: '전투 속도 바꾸기', onclick: () => { this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]); ui.speed.blur(); } });
-    root.append(h('div', { class: 'battle-shade passthru' }), ui.speed, ui.order, enemyPlate, playerPlate, this.logEl, cmdPanel);
+    root.append(h('div', { class: 'full battle-shade passthru' }), ui.speed, ui.order, enemyPlate, playerPlate, this.logEl, cmdPanel);
     this.ui = ui;
     this.setSpeed(savedSpeed());
     const onKey = (ev) => { if (ev.code === 'KeyF' && !ev.repeat) ui.speed.click(); };
     window.addEventListener('keydown', onKey);
     this.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
     this.nav = keyNav(this, root, {
-      columns: 2,
       back: () => { if (this.menu === 'spell' || this.menu === 'item') this.showMenu(); },
     });
     this.clearMenu('전투 시작');

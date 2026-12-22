@@ -5,7 +5,7 @@ import { mount, h, icon, flames, itemArt } from '../dom.js';
 import { soundButton, sfx } from '../sound.js';
 import { currentGoal, trialWarning } from '../goals.js';
 
-// 이 장면들이 켜져 있으면 상단 표시줄을 숨긴다 (화면 전체를 쓰는 장면)
+// 이 장면들이 켜져 있으면 알림까지 모두 숨긴다. 상태 표시는 필드와 오두막에서만 보인다 (다른 화면은 제 머리줄을 쓴다)
 const FULLSCREEN = ['Battle', 'Minigame', 'Ending', 'Title', 'Story'];
 const RING = 2 * Math.PI * 35;
 
@@ -35,16 +35,16 @@ export class HudScene extends Phaser.Scene {
     this.hpVal = h('span', { class: 'val' });
     this.mpVal = h('span', { class: 'val' });
 
-    const bagBtn = h('button', { class: 'qbtn', type: 'button', title: '가방', onclick: () => this.openBag() },
+    const bagBtn = h('button', { class: 'qbtn', 'data-field': true, type: 'button', title: '가방', onclick: () => this.openBag() },
       icon('bag'), h('kbd', {}, 'I'));
-    const mapBtn = h('button', { class: 'qbtn', type: 'button', title: '지도', onclick: () => this.openMap() },
+    const mapBtn = h('button', { class: 'qbtn', 'data-field': true, type: 'button', title: '지도', onclick: () => this.openMap() },
       icon('map'), h('kbd', {}, 'M'));
     this.hud = h('div', { class: 'hud' },
       h('div', { class: 'dial' }, ring, h('div', {}, this.dayNum, h('div', { class: 'sub' }, `${DAY_LIMIT}일 중`))),
-      h('div', { class: 'strip' }, h('div', { class: 'season' }, this.season, this.seasonNote), this.apRow),
-      h('div', { class: 'vitals' },
+      h('div', { class: 'strip' }, h('div', { class: 'season' }, this.season, this.seasonNote), this.apRow,
+        h('div', { class: 'vitals' },
         h('div', { class: 'bar hp' }, icon('i-heart'), h('div', { class: 'track' }, this.hpFill), this.hpVal),
-        h('div', { class: 'bar mp' }, icon('i-mana'), h('div', { class: 'track' }, this.mpFill), this.mpVal)),
+        h('div', { class: 'bar mp' }, icon('i-mana'), h('div', { class: 'track' }, this.mpFill), this.mpVal))),
       h('div', { class: 'quick' }, mapBtn, bagBtn, soundButton()));
     this.goal = h('div', { class: 'goalcard' });
     this.prompt = h('div', { class: 'prompt', style: { display: 'none' } });
@@ -52,8 +52,10 @@ export class HudScene extends Phaser.Scene {
     // 왼쪽 아래 작은 지도: 지금 구역의 땅 모양과 리오 자리
     this.miniCanvas = h('canvas');
     this.miniDot = h('i', { class: 'me' });
-    this.mini = h('div', { class: 'minimap', onclick: () => this.openMap() }, this.miniCanvas, this.miniDot);
-    root.append(this.hud, this.goal, this.prompt, this.toasts, this.mini);
+    this.miniGoal = h('i', { class: 'goal-dot' });
+    this.mini = h('div', { class: 'minimap', onclick: () => this.openMap() }, this.miniCanvas, this.miniGoal, this.miniDot);
+    this.guide = h('div', { class: 'guide' }, h('i'));
+    root.append(this.guide, this.hud, this.goal, this.prompt, this.toasts, this.mini);
 
     const ev = this.game.events;
     const onState = () => this.refresh();
@@ -66,7 +68,16 @@ export class HudScene extends Phaser.Scene {
     ev.on('zone', onZone);
     const onAt = (x, y) => this.moveDot(x, y);
     ev.on('player-at', onAt);
-    const onKey = (e) => { 
+    const onGoal = (to) => { this.goalAt = to; this.miniZone = null; };
+    ev.on('goal-at', onGoal);
+    const onGuide = (g) => {
+      this.guide.style.visibility = g ? '' : 'hidden';
+      if (!g) return;
+      this.guide.style.transform = `translate(${g.x}px, ${g.y}px) rotate(${g.turn}rad)`;
+      this.guide.classList.toggle('far', !g.inside);
+    };
+    ev.on('guide', onGuide);
+    const onKey = (e) => {
       if (e.repeat) return;
       if (e.code === 'KeyI') this.openBag();
       if (e.code === 'KeyM') this.openMap();
@@ -78,6 +89,8 @@ export class HudScene extends Phaser.Scene {
       ev.off('toast', onToast);
       ev.off('zone', onZone);
       ev.off('player-at', onAt);
+      ev.off('goal-at', onGoal);
+      ev.off('guide', onGuide);
       window.removeEventListener('keydown', onKey);
     });
     this.refresh();
@@ -100,7 +113,10 @@ export class HudScene extends Phaser.Scene {
     const s = this.registry.get('state');
     if (s.zone !== this.miniZone) {
       this.miniZone = s.zone;
-      this.miniK = paintMap(this.miniCanvas, s.zone, s, 132, 100);
+      this.miniK = paintMap(this.miniCanvas, s.zone, s, 150, 112);
+      const g = this.goalAt;
+      this.miniGoal.style.display = g ? '' : 'none';
+      if (g) this.miniGoal.style.transform = `translate(${g.x * this.miniK}px, ${g.y * this.miniK}px) rotate(45deg)`;
     }
     this.miniDot.style.transform = `translate(${x * this.miniK}px, ${y * this.miniK}px)`;
   }
@@ -108,11 +124,15 @@ export class HudScene extends Phaser.Scene {
   update() {
     const full = FULLSCREEN.some((k) => this.scene.isActive(k));
     this.root.style.display = full ? 'none' : '';
-    // 메뉴가 열려 있을 때는 작은 지도를 숨긴다
-    this.mini.style.display = this.scene.isActive('World') ? '' : 'none';
-    this.goal.style.display = this.scene.isActive('World') ? '' : 'none';
-    // 오두막에서는 알림을 어두워진 위쪽 표시줄 자리에 띄운다 (오른쪽 상태 시트를 가리지 않게)
-    this.toasts.classList.toggle('up', this.scene.isActive('HutMenu'));
+    const world = this.scene.isActive('World');
+    const indoors = this.scene.isActive('HutMenu');
+    this.hud.style.display = world || indoors ? '' : 'none';
+    this.hud.classList.toggle('indoors', indoors);
+    this.mini.style.display = world ? '' : 'none';
+    this.guide.style.display = world ? '' : 'none';
+    this.goal.style.display = world ? '' : 'none';
+    // 메뉴에서는 알림을 위쪽에 띄운다 (아래쪽 단추와 상태 띠를 가리지 않게)
+    this.toasts.classList.toggle('up', !world);
   }
 
   setPrompt(t) {
@@ -162,7 +182,7 @@ export class HudScene extends Phaser.Scene {
     this.goalDone = g.done;
     this.goalTitle = g.title;
     this.goal.replaceChildren(
-      h('div', { class: 'gt' }, icon('mark'), h('b', {}, g.title), count ? h('em', {}, `${count[2]} ${count[0]}/${count[1]}`) : null),
+      h('div', { class: 'gt' }, h('i', { class: 'goal-dot' }), h('b', {}, g.title), count ? h('em', {}, `${count[2]} ${count[0]}/${count[1]}`) : null),
       h('p', {}, g.hint), warn ? h('p', { class: 'warn' }, warn) : '');
   }
 
