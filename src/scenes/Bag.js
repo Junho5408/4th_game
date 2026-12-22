@@ -1,15 +1,18 @@
 import Phaser from 'phaser';
 import { ITEMS } from '../data.js';
 import {
-  mount, h, icon, panelEl, actRow, itemArt, keyNav, btn, apCost,
+  mount, h, icon, itemArt, keyNav, btn, apCost, sceneArt,
 } from '../dom.js';
+import { itemTile, markPicked } from '../tiles.js';
 import { sfx } from '../sound.js';
 
 const KIND_ORDER = ['book', 'rbook', 'food', 'gift', 'use', 'perm', 'part', 'sell', 'mat'];
 const KIND_NAME = {
-  book: '마법서', rbook: '연금 노트', food: '요리', gift: '선물', use: '물약·전투용', perm: '영약', part: '등불 부품', sell: '판매용', mat: '재료',
+  book: '마법서', rbook: '연금 노트', food: '요리', gift: '선물', use: '물약과 전투 도구', perm: '영약', part: '등불 부품', sell: '팔 물건', mat: '재료',
 };
-const PAGE = 12;
+const KIND_NOTE = {
+  use: '전투에서 아이템으로 써요.', sell: '마을 장터에서 팔아요.', mat: '가마솥에 넣거나 의뢰에 써요.',
+};
 const READ_AP = 2;
 
 // 가방: 가진 것 보기, 요리 먹기, 회복약 마시기, 마법서 읽기 (행동력 2)
@@ -22,9 +25,9 @@ export class BagScene extends Phaser.Scene {
   init(data) { this.from = (data && data.from) || 'HutMenu'; }
 
   create() {
-    this.page = 0;
     this.root = mount(this, 'bag-root');
-    this.nav = keyNav(this, this.root, { back: () => this.back(), columns: 2 });
+    this.nav = keyNav(this, this.root, { back: () => this.back(), onArrow: (el) => { if (el.dataset.id) this.choose(el.dataset.id); } });
+    this.pick = null;
     this.render('');
     // 필드에서 I 로 열었으면 I 로 닫을 수도 있다
     const onKey = (e) => { if (e.code === 'KeyI' && !e.repeat && this.from === 'World') this.back(); };
@@ -32,60 +35,74 @@ export class BagScene extends Phaser.Scene {
     this.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
   }
 
+  choose(id) {
+    this.pick = id;
+    markPicked(this.root, id);
+    this.root.querySelector('.detail').replaceChildren(...this.detail());
+  }
+
   render(msg, bad = false) {
     const s = this.state;
     const ids = Object.keys(s.inv).sort((a, b) => KIND_ORDER.indexOf(ITEMS[a].kind) - KIND_ORDER.indexOf(ITEMS[b].kind));
-    const pages = Math.max(1, Math.ceil(ids.length / PAGE));
-    this.page = Math.min(this.page, pages - 1);
-    const rows = ids.slice(this.page * PAGE, this.page * PAGE + PAGE).map((id) => {
-      const it = ITEMS[id];
-      const act = this.actionOf(id);
-      const sub = it.desc || KIND_NAME[it.kind];
-      const prog = s.reading[id] ? ` · 읽은 정도 ${s.reading[id]}/${it.need}` : '';
-      return actRow({
-        art: itemArt(id),
-        title: `${it.name} ×${s.count(id)}`,
-        desc: `${sub}${prog}`,
-        key: id,
-        cls: `compact ${act ? '' : 'static'}`,
-        cost: act ? h('span', { class: 'chipc ok' }, act.ap ? apCost(act.ap) : null, act.label) : h('span', { class: 'dimtext', style: { fontSize: '12px' } }, KIND_NAME[it.kind]),
-        disabled: act ? act.disabled : false,
-        onClick: act ? () => this.use(id) : null,
-      });
-    });
-
-    const pager = pages > 1 ? h('div', { class: 'pager' },
-      btn('', () => { this.page = (this.page + pages - 1) % pages; this.render(''); }, { cls: 'small icon-only ghost', iconName: 'prev', key: 'prev' }),
-      `${this.page + 1} / ${pages}`,
-      btn('', () => { this.page = (this.page + 1) % pages; this.render(''); }, { cls: 'small icon-only ghost', iconName: 'next', key: 'next' })) : null;
-
-    const p = panelEl({ x: 60, y: 44, w: 840, hgt: 560, title: '가방', iconName: 'bag' },
-      h('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '-8px', marginBottom: '10px' } },
-        h('span', { class: 'chipc' }, icon('coin', 'tiny'), `${s.coin}냥`),
-        h('span', { class: 'chipc' }, icon('i-flame', 'tiny'), `행동력 ${s.ap}`)),
-      ids.length
-        ? h('div', { class: 'grid', style: { gridTemplateColumns: '1fr 1fr', gap: '7px 18px' } }, rows)
-        : h('div', { class: 'muted', style: { padding: '40px 0', textAlign: 'center' } }, '가방이 비어 있어요. 숲에서 재료를 모아 보세요.'),
-      h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '18px' } },
-        pager,
-        h('div', { class: `msg ${bad ? 'bad' : ''}`, style: { flex: 1 } }, msg || ''),
-        msg ? null : h('div', { class: 'keys' },
-          ids.length ? [h('span', {}, h('kbd', {}, '방향키'), '고르기'), h('span', {}, h('kbd', {}, 'Space'), '쓰기')] : null,
-          h('span', {}, h('kbd', {}, 'Esc'), this.from === 'World' ? h('kbd', {}, 'I') : null, '닫기')),
+    if (!ids.includes(this.pick)) this.pick = ids[0] || null;
+    this.nav.lastKey = this.pick;
+    const tiles = ids.map((id) => itemTile({
+      id, key: id, name: ITEMS[id].name, count: s.count(id), picked: id === this.pick,
+      // 고른 것을 한 번 더 누르면 바로 쓴다
+      onClick: () => { const a = this.actionOf(id); if (this.pick === id && a && !a.disabled) this.use(id); else this.choose(id); },
+    }));
+    this.root.replaceChildren(
+      this.from === 'World' ? h('div', { class: 'full veil' }) : sceneArt('hut', { zoom: 2.3, at: '50% 50%' }), h('div', { class: 'full deep' }),
+      h('header', { class: 'page-head' },
+        h('h2', {}, '가방'),
         h('div', { class: 'spacer' }),
+        h('span', { class: 'chipc' }, h('img', { src: 'assets/hd/coin.webp', alt: '' }), `${s.coin}냥`),
+        h('span', { class: 'chipc' }, icon('i-heart', 'tiny'), `${s.hp}/${s.maxHp}`),
+        h('span', { class: 'chipc' }, icon('i-mana', 'tiny'), `${s.mp}/${s.maxMp}`),
+        h('span', { class: 'chipc' }, apCost(s.ap), ' 행동력 남음')),
+      ids.length
+        ? h('div', { class: 'split' }, h('div', { class: 'tiles c6' }, tiles), h('div', { class: 'detail' }, this.detail()))
+        : h('div', { class: 'tiles-empty' }, '가방이 비어 있어요. 숲에서 재료를 모아 보세요.'),
+      h('footer', { class: 'page-foot' },
+        h('div', { class: 'keys' },
+          h('span', {}, h('kbd', {}, '방향키'), '고르기'), h('span', {}, h('kbd', {}, 'Space'), '쓰기'),
+          h('span', {}, h('kbd', {}, 'Esc'), this.from === 'World' ? h('kbd', {}, 'I') : null, '닫기')),
+        h('div', { class: `msg ${bad ? 'bad' : ''}` }, msg || ''),
         btn('돌아가기', () => this.back(), { iconName: 'back', key: 'back' })));
-    this.root.replaceChildren(h('div', { class: 'veil' }), p);
     this.nav.refresh();
+  }
+
+  // 오른쪽: 고른 물건의 설명과 쓰기 단추
+  detail() {
+    const s = this.state;
+    const id = this.pick;
+    const it = ITEMS[id];
+    const act = this.actionOf(id);
+    const prog = s.reading[id] || 0;
+    return [
+      h('div', { class: 'show' }, itemArt(id)),
+      h('h3', {}, it.name, h('small', {}, ` ×${s.count(id)}`)),
+      h('p', { class: 'kind' }, KIND_NAME[it.kind]),
+      h('p', { class: 'muted' }, it.desc || KIND_NOTE[it.kind] || ''),
+      it.kind === 'book' ? h('div', { class: 'goal' },
+        h('div', { class: 't' }, h('span', {}, '읽은 정도'), h('em', {}, `${prog}/${it.need}`)),
+        h('div', { class: 'gtrack' }, h('i', { style: { width: `${(100 * prog) / it.need}%` } }))) : null,
+      h('div', { class: 'spacer' }),
+      act ? btn(act.label, () => this.use(id), { cls: 'gold', key: 'use', disabled: act.disabled, iconName: act.iconName })
+        : it.desc && KIND_NOTE[it.kind] ? h('p', { class: 'muted' }, KIND_NOTE[it.kind]) : null,
+      act && act.why ? h('p', { class: 'note' }, act.why) : null,
+    ].filter(Boolean);
   }
 
   actionOf(id) {
     const s = this.state;
-    const kind = ITEMS[id].kind;
-    if (kind === 'book') return { label: '읽기', ap: READ_AP, disabled: s.ap < READ_AP };
-    if (kind === 'rbook') return { label: '읽기' };
-    if (kind === 'food') return { label: '먹기' };
-    if (kind === 'gift') return { label: '정령에게 주기', disabled: !s.partner };
-    if (['potion', 'hipotion', 'ether'].includes(id)) return { label: '마시기' };
+    const { kind } = ITEMS[id];
+    if (kind === 'book') return { label: `읽기 (행동력 ${READ_AP})`, iconName: 'book', disabled: s.ap < READ_AP, why: s.ap < READ_AP ? '행동력이 모자라요.' : '' };
+    if (kind === 'rbook') return { label: '읽기', iconName: 'book' };
+    if (kind === 'food') return { label: '먹기', iconName: 'bowl' };
+    if (kind === 'gift') return { label: '정령에게 주기', iconName: 'heart-line', disabled: !s.partner, why: s.partner ? '' : '아직 동료 정령이 없어요.' };
+    if (id === 'potion' || id === 'hipotion') return { label: '마시기', iconName: 'flask', disabled: s.hp >= s.maxHp, why: s.hp >= s.maxHp ? 'HP가 이미 가득해요.' : '' };
+    if (id === 'ether') return { label: '마시기', iconName: 'flask', disabled: s.mp >= s.maxMp, why: s.mp >= s.maxMp ? 'MP가 이미 가득해요.' : '' };
     return null;
   }
 

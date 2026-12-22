@@ -1,10 +1,10 @@
 // HTML 로 그리는 UI 층.
-// 게임 캔버스 위에 960x640 크기의 투명한 판을 겹쳐 두고, 캔버스가 화면에서 커지거나 작아지면 같이 맞춘다.
+// 게임 캔버스 위에 1136x640 크기의 투명한 판을 겹쳐 두고, 캔버스가 화면에서 커지거나 작아지면 같이 맞춘다.
 // 글자를 브라우저가 실제 화면 해상도로 그려서 창 크기와 상관없이 또렷하다.
-// 좌표는 게임 좌표(960x640)와 같다. 꾸밈은 src/ui-theme.css.
+// 메뉴 좌표는 가운데 960x640 기준이고(.ui-root), 화면 끝까지 채우는 것은 .full 을 붙인다. 꾸밈은 src/ui-theme.css.
 import './ui-theme.css';
-import { VIEW_W, VIEW_H } from './view.js';
-import { ITEMS } from './data.js';
+import './ui-scenes.css';
+import { VIEW_W } from './view.js';
 import { ICON_SPRITE } from './icons.js';
 import { josa } from './josa.js';
 import { sfx } from './sound.js';
@@ -74,22 +74,28 @@ export function flames(on, n) {
   return h('span', { class: 'flames' }, Array.from({ length: n }, (_, i) => icon('i-flame', i < on ? '' : 'off')));
 }
 
-// 재료/물건 그림. 고화질 그림이 있으면 쓰고, 없으면 종류별 아이콘에 색을 입힌다.
-const ITEM_ART = new Set(['acorn', 'bane', 'berry', 'book_mist', 'book_moss', 'book_star', 'crystal', 'dust', 'frost',
-  'gloom', 'herb', 'moss', 'mushroom', 'petal', 'rbook_1', 'rbook_2', 'sap', 'seed', 'twig', 'water', 'wing']);
-const KIND_ICON = { use: 'flask', perm: 'flask', part: 'lantern', sell: 'coin', gift: 'heart-line', food: 'bowl', mat: 'leaf', book: 'book', rbook: 'book' };
-const ITEM_COLOR = {
-  potion: '#e3604e', hipotion: '#ff8a6a', ether: '#9a7be0', bomb: '#9fb7c9', icebottle: '#9fdcff', venom: '#9be07a',
-  guardcharm: '#f3d68e', speedcharm: '#8fe3d0', vitalis: '#e3604e', manalis: '#f4a23c', sagelis: '#9a7be0',
-  windlis: '#8fe3d0', senselis: '#b9e07a', wick: '#f4a23c', lampshade: '#f3d68e', lampcore: '#ffcf6a',
-  sachet: '#e7a6c8', dye: '#7fbf5a', cookie: '#f3c98e', tea: '#f3b8c8', pie: '#e3604e', stew: '#c79a5a', soup: '#bfe4ff',
-};
+// 재료/물건 그림 (public/assets/hd/<물건>.webp)
 export function itemArt(id, cls = '') {
-  if (ITEM_ART.has(id)) return h('img', { class: `item-art ${cls}`, src: `assets/hd/${id}.webp`, alt: '' });
-  const it = ITEMS[id] || {};
-  const col = ITEM_COLOR[id] || (it.color != null ? `#${it.color.toString(16).padStart(6, '0')}` : '#f3d68e');
-  const el = h('span', { class: `item-art glyph ${cls}`, style: { color: col } }, icon(KIND_ICON[it.kind] || 'leaf'));
-  return el;
+  return h('img', { class: `item-art ${cls}`, src: `assets/hd/${id}.webp`, alt: '' });
+}
+
+// 화면을 가득 채우는 장면 그림. zoom, at 으로 한 부분을 당겨 보여 준다 (오두막 그림 한 장으로 책상, 가마솥, 침대를 나눠 쓴다)
+export function sceneArt(name, { zoom = 1, at = '50% 50%', cls = '' } = {}) {
+  return h('div', { class: `full scene-art ${cls}`, style: { backgroundImage: `url(assets/scenes/${name}.webp)`, backgroundSize: `${zoom * 100}%`, backgroundPosition: at } });
+}
+
+// 장면 그림 속 물건에 붙는 이름표. x, y 는 이름표 가운데, glow 는 고르면 빛나는 자리 [x, y, 너비, 높이]
+export function hotspot({ x, y, glow, title, desc, iconName, cost, onClick, disabled, hot, key, cls = '' }) {
+  const [gx, gy, gw, gh] = glow;
+  return h('button', {
+    class: `spot nav ${disabled ? 'disabled' : ''} ${cls}`, type: 'button', 'data-key': key || title, 'data-hot': hot,
+    style: { left: `${gx - gw / 2}px`, top: `${gy - gh / 2}px`, width: `${gw}px`, height: `${gh}px` },
+    onclick: disabled ? null : onClick,
+  },
+  h('i', { class: 'halo' }),
+  h('span', { class: 'plaque', style: { left: `${x - gx + gw / 2}px`, top: `${y - gy + gh / 2}px` } },
+    icon(iconName), h('b', {}, title), cost != null ? h('span', { class: 'cost' }, cost) : null, hot ? h('kbd', {}, hot) : null,
+    desc ? h('span', { class: 'say' }, desc) : null));
 }
 
 // 장면에 붙는 UI 뿌리. 장면이 끝나면 지우고, 멈춰 있는 동안(다른 메뉴가 위에 열림)은 숨긴다.
@@ -110,12 +116,42 @@ export function mount(scene, cls = '', { hideWhenPaused = true } = {}) {
   return root;
 }
 
-// 키보드로 메뉴 고르기: 방향키로 옮기고 Space/Enter 로 누르고 Esc 로 뒤로.
-// root 안에서 class 'nav' 인 요소(눌리지 않는 것은 빼고)를 차례로 돈다.
+// 방향키가 향한 쪽에서 가장 가까운 칸의 번호. 그쪽에 아무것도 없으면 반대쪽 끝으로 돈다.
+function towards(list, i, k) {
+  const boxes = list.map((el) => el.getBoundingClientRect());
+  const me = boxes[i];
+  const side = k === 'ArrowLeft' || k === 'ArrowRight';
+  const dir = k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1;
+  const span = (r) => (side ? [r.left, r.right, r.top, r.bottom] : [r.top, r.bottom, r.left, r.right]);
+  const [a0, a1, c0, c1] = span(me);
+  let best = -1;
+  let bestD = Infinity;
+  let wrap = -1;
+  let wrapD = Infinity;
+  boxes.forEach((r, n) => {
+    if (n === i) return;
+    const [b0, b1, d0, d1] = span(r);
+    const ahead = dir * ((b0 + b1) / 2 - (a0 + a1) / 2);
+    const off = Math.max(0, Math.max(c0, d0) - Math.min(c1, d1)); // 옆으로 벗어난 만큼
+    const skew = Math.abs((c0 + c1) / 2 - (d0 + d1) / 2);
+    if (ahead > Math.min(a1 - a0, b1 - b0) * 0.4) {
+      const d = ahead + off * 3 + skew * 0.3;
+      if (d < bestD) { bestD = d; best = n; }
+    } else if (off === 0) {
+      const d = ahead + skew * 0.3;
+      if (d < wrapD) { wrapD = d; wrap = n; }
+    }
+  });
+  if (best >= 0) return best;
+  return wrap >= 0 ? wrap : i;
+}
+
+// 키보드로 메뉴 고르기: 방향키는 화면에서 그쪽에 보이는 칸으로 옮기고 Space/Enter 로 누르고 Esc 로 뒤로.
+// root 안에서 class 'nav' 인 요소(눌리지 않는 것은 빼고)가 대상이다.
 // 마우스를 움직여 올려도 같은 칸이 골라진다 (가만히 있는 마우스는 처음 고른 칸을 빼앗지 않는다).
-// jump(el, key): 방향키로 갈 칸의 data-key 를 돌려주면 차례 대신 그 칸으로 간다.
+// jump(el, key): 방향키로 갈 칸의 data-key 를 돌려주면 그 칸으로 간다.
 // onArrow(el): 방향키로 새 칸을 골랐을 때.
-export function keyNav(scene, root, { back, columns = 1, jump, onArrow } = {}) {
+export function keyNav(scene, root, { back, jump, onArrow } = {}) {
   let idx = 0;
   const items = () => [...root.querySelectorAll('.nav')].filter((el) => !el.classList.contains('disabled') && el.offsetParent);
   const mark = (list, i) => {
@@ -128,6 +164,12 @@ export function keyNav(scene, root, { back, columns = 1, jump, onArrow } = {}) {
       if (!list.length) return;
       const cur = keep ? list.findIndex((el) => el.dataset.key && el.dataset.key === nav.lastKey) : -1;
       mark(list, cur >= 0 ? cur : Math.min(keep ? idx : 0, list.length - 1));
+    },
+    // 그 칸을 골라 둔다
+    focus(key) {
+      const list = items();
+      const i = list.findIndex((el) => el.dataset.key === key);
+      if (i >= 0) mark(list, i);
     },
     lastKey: null,
   };
@@ -148,16 +190,13 @@ export function keyNav(scene, root, { back, columns = 1, jump, onArrow } = {}) {
     if (!scene.sys.isActive() || e.repeat || root.style.display === 'none') return;
     const list = items();
     const k = e.key;
-    let step = 0;
-    if (k === 'ArrowDown') step = columns;
-    else if (k === 'ArrowUp') step = -columns;
-    else if (k === 'ArrowRight') step = 1;
-    else if (k === 'ArrowLeft') step = -1;
-    if (step && list.length) {
+    if (/^Arrow/.test(k) && list.length) {
       e.preventDefault();
-      const to = jump && list[idx] ? jump(list[idx], k) : null;
+      if (idx >= list.length) idx = 0;
+      const to = jump ? jump(list[idx], k) : null;
       const at = to ? list.findIndex((el) => el.dataset.key === to) : -1;
-      mark(list, at >= 0 ? at : (idx + step + list.length) % list.length);
+      mark(list, at >= 0 ? at : towards(list, idx, k));
+      list[idx].scrollIntoView({ block: 'nearest', inline: 'nearest' });
       if (onArrow) onArrow(list[idx]);
       sfx('move', { vol: 0.4 });
       return;

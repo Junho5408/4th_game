@@ -14,9 +14,9 @@ export const SEASONS = [
 ];
 // 계절 시험: 25, 50, 75일째 밤. 스탯 합계 목표와 보상
 export const SEASON_TRIALS = {
-  25: { need: 110, reward: { potion: 2, ether: 1 }, lamp: 2 },
-  50: { need: 170, reward: { hipotion: 2, guardcharm: 1 }, lamp: 3 },
-  75: { need: 240, reward: { hipotion: 3, speedcharm: 1 }, lamp: 4 },
+  25: { need: 95, reward: { potion: 2, ether: 1 }, lamp: 2 },
+  50: { need: 140, reward: { hipotion: 2, guardcharm: 1 }, lamp: 3 },
+  75: { need: 190, reward: { hipotion: 3, speedcharm: 1 }, lamp: 4 },
 };
 
 export const STATS = {

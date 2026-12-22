@@ -1,11 +1,11 @@
 // 전투 리그 전용 그리기 층: 게임 캔버스 위에 겹친 투명 WebGL 캔버스 하나.
 // 그림을 격자(메시)로 나눠 꼭짓점을 옮길 수 있어서, 몸을 통째로 돌리는 대신 휘고 굽힐 수 있다.
 // 캔버스는 한 번 만들어 계속 다시 쓴다 (브라우저가 허용하는 WebGL 개수가 적다).
-import { VIEW_W, VIEW_H } from './view.js';
+import { VIEW_W, VIEW_H, SIDE } from './view.js';
 
 const MESH_VS = `#version 300 es
 in vec2 p; in vec2 uv; uniform vec2 shake; out vec2 v;
-void main(){ v = uv; vec2 q = (p + shake) / vec2(${VIEW_W}.0, ${VIEW_H}.0); gl_Position = vec4(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0); }`;
+void main(){ v = uv; vec2 q = (p + shake + vec2(${SIDE}.0, 0.0)) / vec2(${VIEW_W}.0, ${VIEW_H}.0); gl_Position = vec4(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0); }`;
 const MESH_FS = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o; uniform sampler2D t; uniform float alpha; uniform float flash; uniform vec4 eye[2]; uniform bool clipEyes;
@@ -20,7 +20,7 @@ void main(){
 }`;
 const FX_VS = `#version 300 es
 in vec2 p; in vec2 uv; in vec4 color; in vec2 kind; uniform vec2 shake; out vec2 v; out vec4 c; flat out vec2 k;
-void main(){ v = uv; c = color; k = kind; vec2 q = (p + shake) / vec2(${VIEW_W}.0, ${VIEW_H}.0); gl_Position = vec4(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0); }`;
+void main(){ v = uv; c = color; k = kind; vec2 q = (p + shake + vec2(${SIDE}.0, 0.0)) / vec2(${VIEW_W}.0, ${VIEW_H}.0); gl_Position = vec4(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0); }`;
 // kind.x: 모양, kind.y: 1 이면 빛처럼 더하기
 const FX_FS = `#version 300 es
 precision highp float;

@@ -2,7 +2,7 @@
 // 메뉴, HUD, 전투 UI 는 HTML 층(src/dom.js, src/ui-theme.css)으로 그린다.
 // 여기 패널·버튼도 같은 모양(이끼색 판 + 놋쇠 테두리)이 되도록 Boot 에서 그림을 만든다.
 
-import { VIEW_W, VIEW_H, RES } from './view.js';
+import { VIEW_W, VIEW_H, RES, SIDE } from './view.js';
 
 export const UI_FONT = 'PretendardUI';
 export const FONT = `"${UI_FONT}", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
@@ -21,7 +21,7 @@ export function textStyle(size = 18, color = '#f6ecd3', extra = {}) {
 
 // 뒤에 깔린 화면을 어둡게 덮는다
 export function dim(scene, alpha = 0.6) {
-  return scene.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x08120e, alpha)
+  return scene.add.rectangle(-SIDE, 0, VIEW_W, VIEW_H, 0x08120e, alpha)
     .setOrigin(0, 0).setInteractive();
 }
 

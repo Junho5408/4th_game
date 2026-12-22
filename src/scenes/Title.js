@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { VIEW_W, VIEW_H } from '../view.js';
+import { VIEW_W, VIEW_H, SIDE } from '../view.js';
 import { GameState, loadMemory } from '../state.js';
 import { DAY_LIMIT, ENDINGS } from '../data.js';
 import { artScale } from '../sprites.js';
@@ -15,13 +15,13 @@ export class TitleScene extends Phaser.Scene {
 
   create() {
     if (this.textures.exists('title_bg')) {
-      this.add.image(0, 0, 'title_bg').setOrigin(0, 0).setScale(artScale('title_bg'));
+      this.add.image(-SIDE, 0, 'title_bg').setOrigin(0, 0).setScale(artScale('title_bg'));
     } else {
       for (let y = 0; y < VIEW_H; y += 32) {
-        for (let x = 0; x < VIEW_W; x += 32) this.add.image(x + 16, y + 16, 'mossground');
+        for (let x = 0; x < VIEW_W; x += 32) this.add.image(x + 16 - SIDE, y + 16, 'mossground');
       }
     }
-    if (!createRio(this, 740, 615, 460)) {
+    if (!createRio(this, 800, 618, 470)) {
       this.add.image(740, 400, 'witch').setScale(3 * artScale('witch'));
     }
 
@@ -37,10 +37,10 @@ export class TitleScene extends Phaser.Scene {
     const askNew = () => {
       const s = GameState.load();
       const close = () => { ask.remove(); ask = null; menu.style.display = ''; nav.lastKey = '새로 시작'; nav.refresh(); };
-      ask = h('div', { class: 'ask' }, panelEl({ x: 250, y: 200, w: 460, title: '새로 시작할까요?', iconName: 'sun' },
+      ask = h('div', { class: 'full ask' }, panelEl({ x: 338, y: 200, w: 460, title: '새로 시작할까요?', iconName: 'sun' },
         h('p', {}, `${s.day}일째까지 키운 저장이 있어요. 새로 시작하면 이 저장은 지워지고 되돌릴 수 없어요.`),
         h('div', { class: 'chips' },
-          h('span', { class: 'chipc' }, `${s.day}일째 · ${s.season.name}`),
+          h('span', { class: 'chipc' }, `${s.day}일째, ${s.season.name}`),
           h('span', { class: 'chipc' }, `스탯 합계 ${s.statTotal}`),
           h('span', { class: 'chipc' }, `수문장 ${s.guardianCount}/4`)),
         h('div', { class: 'btn-row', style: { marginTop: '20px' } },
@@ -57,9 +57,9 @@ export class TitleScene extends Phaser.Scene {
       btn('새로 시작', () => (GameState.hasSave() ? askNew() : start(GameState.newGame())), { cls: 'gold', iconName: 'sun' }),
       btn('이어하기', () => start(GameState.load()), { disabled: !GameState.hasSave(), iconName: 'mark' }),
       seen ? h('div', { class: 'memory' },
-        `본 엔딩 ${seen}/${Object.keys(ENDINGS).length} · 새로 시작하면 모든 스탯 +${Math.min(5, seen)}`) : null);
+        `본 엔딩 ${seen}/${Object.keys(ENDINGS).length}. 새로 시작하면 모든 스탯 +${Math.min(5, seen)}`) : null);
     root.append(
-      h('div', { class: 'title-shade' }),
+      h('div', { class: 'full title-shade' }),
       h('div', { class: 'logo' },
         h('div', { class: 'small' }, '견습 마녀 육성 이야기'),
         h('h1', {}, '이끼등불의 마녀'),
@@ -67,7 +67,7 @@ export class TitleScene extends Phaser.Scene {
       menu,
       h('div', { class: 'title-foot keys', style: { justifyContent: 'center' } },
         h('span', {}, h('kbd', {}, '방향키'), h('kbd', {}, 'WASD'), '이동'),
-        h('span', {}, h('kbd', {}, 'Space'), '살펴보기 · 고르기'),
+        h('span', {}, h('kbd', {}, 'Space'), '살펴보기, 고르기'),
         h('span', {}, h('kbd', {}, 'I'), '가방')));
     root.append(soundButton('title-sound'));
     const nav = keyNav(this, root, { back: () => ask && this.closeAsk() });

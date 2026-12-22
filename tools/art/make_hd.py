@@ -148,8 +148,10 @@ def effects():
     rng = np.random.default_rng(3)
     small = rng.random((8, 8))
     small = np.tile(small, (2, 2))  # 이어지게
-    big = Image.fromarray((small * 255).astype(np.uint8)).resize((n * 2, n * 2), Image.BICUBIC).crop((n // 2, n // 2, n // 2 + n, n // 2 + n))
-    v = np.asarray(big.filter(ImageFilter.GaussianBlur(12))).astype(np.float32) / 255
+    big = Image.fromarray((small * 255).astype(np.uint8)).resize((n * 2, n * 2), Image.BICUBIC)
+    # 먼저 번지게 한 다음 가운데를 자른다 (자른 뒤 번지게 하면 이음매가 세로줄로 보인다)
+    big = big.filter(ImageFilter.GaussianBlur(12)).crop((n // 2, n // 2, n // 2 + n, n // 2 + n))
+    v = np.asarray(big).astype(np.float32) / 255
     # 흰색 + 알파 한 장. 게임에서 어두운 얼룩(검정 tint)으로 쓴다. 검정 그림은 WebGL 에서 거의 안 보여서 tint 로 처리
     img = np.full((n, n, 4), 255, np.uint8)
     img[..., 3] = (np.clip(0.55 - v, 0, 1) * 2 * 150).astype(np.uint8)
@@ -214,7 +216,7 @@ def icons(size=28):
         print(key, part.size)
 
 
-def title(w=960, h=640):
+def title(w=1136, h=640):
     img = Image.open(ROOT / 'art' / 'canva-map' / 'title_bg.png').convert('RGB')
     k = max(w * RES / img.width, h * RES / img.height)
     img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)

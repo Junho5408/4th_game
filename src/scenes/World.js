@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { enemyTexture, artScale } from '../sprites.js';
-import { MAP_ZOOM } from '../view.js';
+import { enemyTexture, artScale, seasonKey } from '../sprites.js';
+import { MAP_ZOOM, SIDE } from '../view.js';
 import { Walker } from '../walker.js';
 import {
   MONSTERS, ITEMS, GATHER_AP, ZONES, SPIRITS,
@@ -9,6 +9,7 @@ import { MAPS, GATHER, SPAWNS, arrival } from '../maps.js';
 import { terrainOf } from '../terrain.js';
 import { drawTerrain } from '../ground.js';
 import { music, sfx } from '../sound.js';
+import { goalStep } from '../goals.js';
 import { tellStory, pendingStory } from './Story.js';
 
 // 구역별 배경음악
@@ -45,6 +46,16 @@ const MOODS = {
   heart: { fly: 'light', colors: [0xffd27a, 0xffb347, 0xfff1a0], vignette: [0.8, 0.5], bright: 0.9 },
   hollow: { fly: 'light', colors: [0xffd27a, 0xffb347, 0xe0a0ff], vignette: [0.85, 0.4] },
 };
+// 하늘이 트인 앞뜰, 언덕, 호숫가는 계절마다 나무와 풀빛이 바뀌고 날리는 것도 다르다
+const OPEN_SKY = new Set(['yard', 'hill', 'lake']);
+const SEASON_AIR = [
+  {},
+  { fly: 'light', colors: [0xf4ffb0, 0xfff1a0, 0xffffff] },
+  { fly: 'petal', tints: [0xff9a3c, 0xe8602c, 0xffc94a], sat: 0 },
+  { fly: 'snow', sat: -0.1 },
+];
+// 하루의 빛: 행동력을 쓸수록 아침에서 저녁으로. [쓴 비율, 곱하는 색]
+const DAYLIGHT = [[0, 0xffffff], [0.45, 0xfff6e2], [0.75, 0xffd9ae], [1, 0xb6a8cc]];
 // 바닥 장식. n: 땅 넓이 100만 px² 당 개수, wild: 막힌 숲 쪽에 심는 덤불
 const DECOR = {
   meadow: {
@@ -124,6 +135,7 @@ export class WorldScene extends Phaser.Scene {
     this.playerGlow = null;
     this.warping = false;
     this.telling = null;
+    this.guide = null;
     this.physics.world.setBounds(0, 0, map.w, map.h);
     drawTerrain(this, this.terrain, this.look(ZONES[zone].ground));
 
@@ -162,6 +174,8 @@ export class WorldScene extends Phaser.Scene {
     this.graceUntil = this.time.now + 1500; // 막 도착했을 때 바로 전투가 붙지 않게
     this.ambience(zone);
     if (map.dark) this.buildDarkness(map.dark);
+    else this.buildDaylight();
+    this.buildGuide();
 
     this.cameras.main.setBounds(0, 0, map.w, map.h).startFollow(this.player, true, 0.15, 0.15, 0, LOOK_UP);
 
@@ -208,7 +222,8 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // 구역 그림 키: 전용 그림이 없으면 대신 쓸 그림과 색
-  look(key) {
+  look(base) {
+    const key = OPEN_SKY.has(this.state.zone) ? seasonKey(base, this.state.seasonIndex) : base;
     if (this.textures.exists(key) || !LOOK_FALLBACK[key]) return { key, tint: null };
     const [k, tint] = LOOK_FALLBACK[key];
     return { key: k, tint };
@@ -251,7 +266,8 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // 발밑 (x, y) 에 그림을 세운다. 깊이는 발밑 y 로 정해 앞뒤가 자연스럽게 겹친다.
-  addProp(x, y, key, extra = 1) {
+  addProp(x, y, base, extra = 1) {
+    const { key } = this.look(base);
     return this.cullable(this.add.image(x, y, key).setOrigin(0.5, 1).setScale(artScale(key) * extra).setDepth(y));
   }
 
@@ -405,7 +421,7 @@ export class WorldScene extends Phaser.Scene {
   ambience(zone) {
     const cam = this.cameras.main;
     const { w: W, h: H } = this.map;
-    const mood = MOODS[zone];
+    const mood = { ...MOODS[zone], ...(OPEN_SKY.has(zone) ? SEASON_AIR[this.state.seasonIndex] : {}) };
     const many = Math.min(1.8, (W * H) / (1600 * 1200));
     if (cam.postFX) {
       cam.postFX.clear();
@@ -420,6 +436,7 @@ export class WorldScene extends Phaser.Scene {
       const s = artScale('fx_petal');
       for (let i = 0; i < 130 * many; i += 1) {
         const p = this.add.image(0, 0, 'fx_petal').setDepth(5000).setScale(s * rnd.realInRange(0.7, 1.2));
+        if (mood.tints) p.setTint(mood.tints[i % 3]);
         const fly = () => {
           const x = rnd.between(0, W);
           const y = rnd.between(0, H);
@@ -431,6 +448,20 @@ export class WorldScene extends Phaser.Scene {
           this.tweens.add({ targets: p, alpha: 0.9, duration: 1500, yoyo: true, hold: rnd.between(3000, 6000) });
         };
         this.time.delayedCall(rnd.between(0, 8000), fly);
+      }
+    }
+    if (mood.fly === 'snow' && this.textures.exists('fx_light')) {
+      const s = artScale('fx_light');
+      for (let i = 0; i < 170 * many; i += 1) {
+        const p = this.add.image(0, 0, 'fx_light').setDepth(5000).setScale(s * rnd.realInRange(0.1, 0.22)).setAlpha(0);
+        const fall = () => {
+          const x = rnd.between(0, W);
+          const y = rnd.between(-40, H);
+          p.setPosition(x, y).setAlpha(0);
+          this.tweens.add({ targets: p, x: x + rnd.between(-70, 40), y: y + rnd.between(220, 340), duration: rnd.between(5000, 8000), onComplete: fall });
+          this.tweens.add({ targets: p, alpha: 0.95, duration: 900, yoyo: true, hold: rnd.between(2600, 4600) });
+        };
+        this.time.delayedCall(rnd.between(0, 5000), fall);
       }
     }
     if (mood.fly === 'fog' && this.textures.exists('fx_light')) {
@@ -482,6 +513,51 @@ export class WorldScene extends Phaser.Scene {
     }
     this.darkness = this.add.image(this.player.x, this.player.y, 'fx_dark').setScale(1500 / n).setAlpha(alpha).setDepth(4950);
     this.playerGlow = this.addGlow(this.player.x, this.player.y, 0xffc46b, 150, 4955);
+  }
+
+  // 하루의 빛을 화면 전체에 곱한다. 등불 빛은 그 위에 그려서 저녁에 더 따뜻해 보인다
+  buildDaylight() {
+    this.daylight = this.add.rectangle(0, 0, this.map.w, this.map.h, 0xffffff).setOrigin(0, 0).setDepth(4940).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    const paint = () => {
+      const s = this.state;
+      const t = Phaser.Math.Clamp(1 - s.ap / Math.max(1, s.maxAp), 0, 1);
+      const i = Math.max(1, DAYLIGHT.findIndex(([at]) => t <= at));
+      const [[a, ca], [b, cb]] = [DAYLIGHT[i - 1], DAYLIGHT[i]];
+      const mix = (sh) => Math.round(Phaser.Math.Linear((ca >> sh) & 255, (cb >> sh) & 255, (t - a) / (b - a)));
+      this.daylight.setFillStyle((mix(16) << 16) | (mix(8) << 8) | mix(0));
+    };
+    this.onGameState(paint);
+  }
+
+  // 상태가 바뀔 때마다 부른다 (장면이 끝나면 뗀다)
+  onGameState(fn) {
+    const ev = this.game.events;
+    ev.on('state-changed', fn);
+    this.events.once('shutdown', () => ev.off('state-changed', fn));
+    fn();
+  }
+
+  // 지금 목표 표시: 목표 위에 떠 있는 금빛 표식. 화면 밖이면 가장자리에서 그쪽을 가리킨다.
+  // 어느 구역에서나 또렷하도록 그림은 Hud 가 UI 층에 그리고, 여기서는 자리만 알린다.
+  buildGuide() {
+    this.onGameState(() => {
+      this.guide = goalStep(this.state, { x: this.player.x, y: this.player.y });
+      this.game.events.emit('goal-at', this.guide);
+    });
+  }
+
+  updateGuide() {
+    const to = this.guide;
+    const v = this.cameras.main.worldView;
+    if (!v.width) return;
+    if (!to || Math.hypot(this.player.x - to.x, this.player.y + 30 - to.y) < 70) { this.game.events.emit('guide', null); return; }
+    const x = Phaser.Math.Clamp(to.x, v.x + 26, v.right - 26);
+    const left = x - v.x;
+    const y = Phaser.Math.Clamp(to.y - 74, v.y + (left < 210 ? 164 : left < 350 ? 100 : 70), v.bottom - (left < 130 ? 116 : 30)); // 상태 표시, 목표 판, 작은 지도를 피해서
+    const inside = x === to.x && y === to.y - 74;
+    this.game.events.emit('guide', {
+      x: (x - v.x) * MAP_ZOOM - SIDE, y: (y - v.y) * MAP_ZOOM, turn: inside ? 0 : Math.atan2(to.y - y, to.x - x) - Math.PI / 2, inside,
+    });
   }
 
   buildYard() {
@@ -777,6 +853,7 @@ export class WorldScene extends Phaser.Scene {
   update() {
     if (!this.player) return;
     this.updateCulling();
+    this.updateGuide();
     if (this.warping) { this.player.setVelocity(0, 0); return; }
     const k = this.keys;
     let vx = 0;

@@ -26,7 +26,7 @@ export class StoryScene extends Phaser.Scene {
     this.text = h('p');
     this.more = h('span', { class: 'story-more' }, icon('next'));
     this.root.append(
-      art ? h('div', { class: 'story-art', style: { backgroundImage: `url(${art})` } }) : h('div', { class: 'story-shade' }),
+      art ? h('div', { class: 'full story-art', style: { backgroundImage: `url(${art})` } }) : h('div', { class: 'full story-shade' }),
       h('div', { class: 'story-box panel', onclick: () => this.next() },
         this.face, h('div', { class: 'story-body' }, this.who, this.text), this.more),
       h('button', { class: 'story-skip', type: 'button', onclick: () => this.finish() }, h('kbd', {}, 'Esc'), '건너뛰기'));

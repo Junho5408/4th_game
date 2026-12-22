@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { JOURNAL, STATS, ITEMS, SEASON_TRIALS } from '../data.js';
 import {
-  mount, h, icon, panelEl, actRow, keyNav, btn,
+  mount, h, icon, panelEl, actRow, keyNav, btn, sceneArt,
 } from '../dom.js';
 import { sfx } from '../sound.js';
 
@@ -19,8 +19,11 @@ export class JournalScene extends Phaser.Scene {
     this.renderChoice();
   }
 
-  show(p) {
-    this.root.replaceChildren(h('div', { class: 'veil dark' }), p);
+  // 침대 곁 그림 위에 판을 띄운다. 아침이면 밝게
+  show(p, morning = false) {
+    this.root.replaceChildren(
+      sceneArt('hut', { zoom: 1.7, at: '72% 45%', cls: morning ? 'dawn' : 'night' }),
+      h('div', { class: `full ${morning ? 'dawn-shade' : 'night-shade'}` }), p);
     this.nav.refresh(false);
   }
 
@@ -37,10 +40,10 @@ export class JournalScene extends Phaser.Scene {
         onClick: () => this.write(j),
       });
     });
-    this.show(panelEl({ x: 140, y: 120, w: 680, hgt: 400, title: `등불 일지 · ${s.day}일째 밤`, iconName: 'pen' },
+    this.show(panelEl({ x: 140, y: 150, w: 680, title: `${s.day}일째 밤, 등불 일지`, iconName: 'pen' },
       h('div', { class: 'muted', style: { margin: '2px 0 16px', fontSize: '15px' } }, '오늘 하루를 한 줄로 적어 두자.'),
       h('div', { class: 'list' }, rows),
-      h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '20px' } },
+      h('div', { class: 'btn-row', style: { marginTop: '22px' } },
         h('div', { class: 'keys' }, h('span', {}, h('kbd', {}, '1~3'), '바로 고르기')),
         h('div', { class: 'spacer' }),
         btn('그냥 잔다', () => this.write(null), { cls: 'ghost', iconName: 'moon', key: 'skip' }))));
@@ -77,12 +80,12 @@ export class JournalScene extends Phaser.Scene {
   renderMorning(lines) {
     const s = this.state;
     const body = lines.length ? lines : [{ i: 'lantern', t: '푹 잤다. 등불이 따뜻하게 타고 있다.' }];
-    this.show(panelEl({ x: 140, y: 120, w: 680, hgt: 400, title: `${s.day}일째 아침 · ${s.season.name}`, iconName: 'sun' },
+    this.show(panelEl({ x: 140, y: 150, w: 680, title: `${s.day}일째 아침, ${s.season.name}`, iconName: 'sun' },
       h('div', { class: 'morning' }, body.map((l) => h('div', { class: `mline ${l.good ? 'good' : ''} ${l.bad ? 'bad' : ''}` }, icon(l.i), h('span', {}, l.t)))),
-      h('div', { class: 'btn-row', style: { position: 'absolute', left: '24px', right: '24px', bottom: '20px' } },
+      h('div', { class: 'btn-row', style: { marginTop: '22px' } },
         h('span', { class: 'dimtext', style: { fontSize: '13px' } }, '자동 저장됨'),
         h('div', { class: 'spacer' }),
-        btn('하루 시작', () => this.wake(), { cls: 'gold', iconName: 'sun', key: 'wake' }))));
+        btn('하루 시작', () => this.wake(), { cls: 'gold', iconName: 'sun', key: 'wake' }))), true);
   }
 
   wake() {

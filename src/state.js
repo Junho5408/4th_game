@@ -89,6 +89,11 @@ export class GameState {
   get guardianBeaten() { return !!this.guardians.turtle; }
   get alignment() { return this.light - this.shadow; }
 
+  // 대마녀 엔딩의 조건을 다 채웠는가 (남은 날을 건너뛰고 심사를 받을 수 있다)
+  get readyForTrial() {
+    return !!this.guardians.heartkeeper && this.statTotal >= ARCHWITCH_STAT_TOTAL && this.questsDone >= ARCHWITCH_QUESTS && !this.isLastDay;
+  }
+
   // 그 구역으로 가는 길이 열렸는가 (지키는 수문장을 이겼는가)
   canEnter(zone) { return !ZONES[zone].open || !!this.guardians[ZONES[zone].open]; }
 
