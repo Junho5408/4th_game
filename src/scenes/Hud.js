@@ -111,6 +111,8 @@ export class HudScene extends Phaser.Scene {
     // 메뉴가 열려 있을 때는 작은 지도를 숨긴다
     this.mini.style.display = this.scene.isActive('World') ? '' : 'none';
     this.goal.style.display = this.scene.isActive('World') ? '' : 'none';
+    // 오두막에서는 알림을 어두워진 위쪽 표시줄 자리에 띄운다 (오른쪽 상태 시트를 가리지 않게)
+    this.toasts.classList.toggle('up', this.scene.isActive('HutMenu'));
   }
 
   setPrompt(t) {

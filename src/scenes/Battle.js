@@ -18,6 +18,13 @@ const ELEM_ICON = { flame: 'e-flame', moss: 'e-moss', mist: 'e-mist' };
 const SPELL_ICON = { flame: 'i-flame', moss: 'leaf', mist: 'e-mist' };
 const SPELL_SFX = { flame: 'flame', foxfire: 'flame', mossbind: 'moss', mist: 'mist', drain: 'mist', star: 'star' };
 const PAGE = 4;
+// 전투 배속. 한 번 고르면 다음 전투에도 이어진다
+const SPEEDS = [1, 2];
+const SPEED_KEY = 'moss-lantern-witch-battle-speed';
+const savedSpeed = () => {
+  try { const v = Number(localStorage.getItem(SPEED_KEY)); return SPEEDS.includes(v) ? v : 1; } catch (e) { return 1; }
+};
+const LOG_MAX = 150;
 // 상성 표시: 이 속성에 약한 쪽 (BEATS[공격] === 방어)
 const weakTo = (el) => Object.keys(BEATS).find((a) => BEATS[a] === el);
 // 새 구역 그림이 없을 때 전투 배경에 대신 쓸 그림과 색 (World 의 LOOK_FALLBACK 과 같은 뜻)
@@ -41,6 +48,7 @@ export class BattleScene extends Phaser.Scene {
   init(data) {
     this.monsterType = data.type;
     this.spawnKey = data.key;
+    this.first = !!data.first; // 필드에서 먼저 덤볐으면 첫 차례는 리오
   }
 
   // 전투에서는 고화질 리그 그림을 쓴다 (처음 한 번만 내려받음)
@@ -50,10 +58,11 @@ export class BattleScene extends Phaser.Scene {
     const s = this.state;
     const def = MONSTERS[this.monsterType];
     this.enemy = makeEnemy(def, s.season);
-    this.player = { gauge: 20, defending: false, guard: 0 };
+    this.player = { gauge: this.first ? 100 : 20, defending: false, guard: 0 };
     this.spiritId = s.partnerOut;
     this.spiritCharge = 0;
     this.over = false;
+    this.acting = null; // 지금 행동하는 쪽: 'p' 리오, 'e' 적
 
     music(def.boss ? 'boss' : 'battle');
     this.drawBackground(s.zone);
@@ -85,7 +94,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.buildUi(def);
     this.lines = [];
-    this.log(`${def.name}이(가) 나타났다!`);
+    this.log(this.first ? `${def.name}에게 먼저 덤볐다! 리오가 먼저 움직인다.` : `${def.name}이(가) 나타났다!`);
     if (this.spiritId) this.log(`${SPIRITS[this.spiritId].name}이(가) 리오 곁에서 빛난다.`);
     this.refresh();
     this.time.delayedCall(500, () => this.nextTurn());
@@ -127,6 +136,8 @@ export class BattleScene extends Phaser.Scene {
     this.lines = this.lines.slice(-3);
     const n = this.lines.length;
     this.logEl.replaceChildren(...this.lines.map((line, i) => h('p', { class: i === n - 1 ? '' : (i === n - 2 ? 'old' : 'older') }, line)));
+    // 긴 글이 겹치면 오래된 줄부터 뺀다 (판이 전투 화면을 가리지 않게)
+    while (this.logEl.children.length > 1 && this.logEl.offsetHeight > LOG_MAX) this.logEl.firstChild.remove();
   }
 
   // 게이지를 앞으로 돌려 다음에 행동할 쪽을 정한다. g 는 복사본이라 미리보기에도 쓴다.
@@ -162,15 +173,17 @@ export class BattleScene extends Phaser.Scene {
     this.ui.pstatus.replaceChildren(...(this.player.guard > 0 ? [h('span', {}, `방어 부적 ${this.player.guard}`)] : []),
       ...(this.player.defending ? [h('span', {}, '방어 중')] : []));
     if (this.ui.sfill) this.ui.sfill.style.width = `${Math.min(100, Math.round(this.spiritCharge))}%`;
-    // 차례 표시: 지금 차례(맨 앞)는 크게
-    const toks = [];
-    this.previewOrder().forEach((w, i) => {
-      if (i) toks.push(h('i', { class: 'sep' }));
+    // 차례 표시: 지금 행동하는 쪽만 크게 강조하고, 그 뒤에 올 차례는 작게 따로 보여 준다
+    const tok = (w, now) => {
       const foe = w !== 'p';
-      toks.push(h('div', { class: `tok ${foe ? 'foe' : ''} ${i === 0 ? 'now' : ''}`, title: foe ? e.name : '리오' },
-        h('img', { src: foe ? `assets/ui/token_${this.monsterType}.webp` : 'assets/ui/rio_portrait.webp', alt: '' })));
-    });
-    this.ui.order.replaceChildren(h('span', { class: 'lbl' }, '다음 차례'), ...toks);
+      return h('div', { class: `tok ${foe ? 'foe' : ''} ${now ? 'now' : ''}`, title: foe ? e.name : '리오' },
+        h('img', { src: foe ? `assets/ui/token_${this.monsterType}.webp` : 'assets/ui/rio_portrait.webp', alt: '' }));
+    };
+    this.ui.order.style.display = this.over ? 'none' : '';
+    this.ui.order.replaceChildren(
+      ...(this.acting ? [h('span', { class: 'lbl now' }, '지금'), tok(this.acting, true), h('i', { class: 'cut' })] : []),
+      h('span', { class: 'lbl' }, '다음'),
+      ...this.previewOrder(4).flatMap((w, i) => (i ? [h('i', { class: 'sep' }), tok(w)] : [tok(w)])));
     this.game.events.emit('state-changed');
   }
 
@@ -181,13 +194,15 @@ export class BattleScene extends Phaser.Scene {
     this.player.gauge = g.p;
     this.enemy.gauge = g.e;
     this.enemy.slow = g.slow;
+    this.acting = who === 'p' ? 'p' : 'e';
     this.refresh();
     if (who === 'p') {
       this.player.defending = false;
       this.rest();
       this.showMenu();
     } else {
-      this.time.delayedCall(380, () => this.enemyAct());
+      this.clearMenu();
+      this.time.delayedCall(180, () => this.enemyAct());
     }
   }
 
@@ -227,11 +242,11 @@ export class BattleScene extends Phaser.Scene {
       const list = SPELLS.filter((sp) => s.spells.includes(sp.id));
       list.slice(page * PAGE, page * PAGE + PAGE).forEach((sp, i) => {
         const m = elementMult(sp.element, this.enemy.element);
-        const tag = m > 1 ? ' · 약점!' : m < 1 ? ' · 약함' : '';
+        const tag = m > 1 ? ' · 약점!' : m < 1 ? ' · 반감' : '';
         tiles.push(this.cmd({
           iconName: sp.heal ? 'heart-line' : (SPELL_ICON[sp.element] || 'spark'), title: sp.name, hot: `${i + 1}`,
           desc: `MP ${sp.mp}${sp.element ? ` · ${ELEMENTS[sp.element]}` : ''}${tag}`,
-          cls: m > 1 ? 'good' : '', disabled: s.mp < sp.mp, onClick: () => this.castSpell(sp),
+          cls: m > 1 ? 'good' : m < 1 ? 'poor' : '', disabled: s.mp < sp.mp, onClick: () => this.castSpell(sp),
         }));
       });
       foot = [link('뒤로', () => this.showMenu(), { kbd: 'Esc' }), pager(list, 'spell')];
@@ -295,14 +310,19 @@ export class BattleScene extends Phaser.Scene {
           h('div', { class: 'track mp' }, ui.mfill),
           h('div', { class: 'nums' }, ui.php, ui.pmp))),
       spiritRow, ui.pstatus);
-    this.logEl = h('div', { class: 'log', style: { left: '338px', bottom: '22px', width: '210px', height: '130px' } });
+    this.logEl = h('div', { class: 'log', style: { left: '338px', bottom: '14px', width: '208px' } });
     this.cmdTab = h('div', { class: 'tab' });
     this.cmdBody = h('div');
     const cmdPanel = h('div', { class: 'panel cmd-panel', style: { left: '556px', top: '426px', width: '388px', height: '200px', padding: '24px 14px 0' } },
       this.cmdTab, this.cmdBody);
     // 화면 위아래를 살짝 어둡게 해서 글자가 잘 보이게
-    root.append(h('div', { class: 'battle-shade passthru' }), ui.order, enemyPlate, playerPlate, this.logEl, cmdPanel);
+    ui.speed = h('button', { class: 'speedbtn', type: 'button', title: '전투 속도 바꾸기', onclick: () => { this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]); ui.speed.blur(); } });
+    root.append(h('div', { class: 'battle-shade passthru' }), ui.speed, ui.order, enemyPlate, playerPlate, this.logEl, cmdPanel);
     this.ui = ui;
+    this.setSpeed(savedSpeed());
+    const onKey = (ev) => { if (ev.code === 'KeyF' && !ev.repeat) ui.speed.click(); };
+    window.addEventListener('keydown', onKey);
+    this.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
     this.nav = keyNav(this, root, {
       columns: 2,
       back: () => { if (this.menu === 'spell' || this.menu === 'item') this.showMenu(); },
@@ -310,11 +330,18 @@ export class BattleScene extends Phaser.Scene {
     this.clearMenu('전투 시작');
   }
 
-  // 상성 귀띔: 잘 듣는 마법에 표시
-  hintFor(sp) {
-    const m = elementMult(sp.element, this.enemy.element);
-    return m > 1 ? '◎' : m < 1 ? '△' : '';
+  // 배속: 기다리는 시간, 트윈, 리그와 효과(live2d.js 가 speed 를 읽는다)가 함께 빨라진다
+  setSpeed(k) {
+    this.speed = k;
+    this.time.timeScale = k;
+    this.tweens.timeScale = k;
+    try { localStorage.setItem(SPEED_KEY, k); } catch (e) { /* 저장을 못 해도 이번 전투에는 적용된다 */ }
+    this.ui.speed.classList.toggle('on', k > 1);
+    this.ui.speed.replaceChildren(h('kbd', {}, 'F'), h('span', {}, `속도 ×${k}`));
   }
+
+  // 동작에 맞춰 조금 뒤에 나는 소리 (배속이면 그만큼 당긴다)
+  cue(name, delay, opts = {}) { sfx(name, { ...opts, delay: Math.max(0, delay) / this.speed }); }
 
   // delay: 맞는 순간(ms). onHit: 그 순간에 함께 할 일 (효과, 기록)
   hitEnemy(dmg, delay = 0, note = '', onHit = null) {
@@ -386,7 +413,7 @@ export class BattleScene extends Phaser.Scene {
       });
       return;
     }
-    this.time.delayedCall(200, () => this.nextTurn());
+    this.time.delayedCall(120, () => this.nextTurn());
   }
 
   // 동료 정령: 교감과 호감도가 높을수록 세다
@@ -452,7 +479,7 @@ export class BattleScene extends Phaser.Scene {
     const f = this.foeAt;
     const edge = f.x - f.w * 0.36;
     const { hit, end } = this.rioPlays('attack', { dist: edge - 88 - 230 });
-    sfx('swing', { delay: Math.max(0, hit / 1000 - 0.16) });
+    this.cue('swing', hit / 1000 - 0.16);
     if (this.fx) {
       this.fx.at(0.2, () => this.fx.dust(230, 424));
       this.fx.at(0.47, () => this.fx.dust(edge - 88, 424, 9));
@@ -488,14 +515,14 @@ export class BattleScene extends Phaser.Scene {
       from: () => this.rio.lampAt, to: { x: f.x, y: f.y }, base: { x: f.x, y: 404 },
       me: { x: 230, y: 300 }, feet: { x: 230, y: 424 }, release: m.hit / 1000,
     });
-    sfx(SPELL_SFX[id] || 'star', { delay: Math.max(0, hit / 1000 - 0.3) });
+    this.cue(SPELL_SFX[id] || 'star', hit / 1000 - 0.3);
     return { hit, end: Math.max(m.end, hit + 520) };
   }
 
   // 회복, 물약, 부적: 등불을 들어 빛을 받는다. 빛이 닿는 순간 fn 을 부른다
   blessMotion(pal, fn) {
     const m = this.rioPlays('bless');
-    sfx('heal', { delay: m.hit / 1000 });
+    this.cue('heal', m.hit / 1000);
     if (this.fx && this.rio) this.fx.at(m.hit / 1000, () => this.fx.heal(230, 424, 300, pal));
     this.time.delayedCall(m.hit, fn);
     return m;
@@ -534,7 +561,7 @@ export class BattleScene extends Phaser.Scene {
         this.showRioHp();
       });
     }
-    this.hitEnemy(dmg, hit, mult > 1 ? '약점!' : mult < 1 ? '저항' : '', () => {
+    this.hitEnemy(dmg, hit, mult > 1 ? '약점!' : mult < 1 ? '반감' : '', () => {
       if (sp.slow) this.enemy.slow = sp.slow;
       if (sp.blind) this.enemy.blind = sp.blind;
       if (this.rio && (mult > 1 || sp.power >= 2)) this.cameras.main.shake(140, 0.005);
@@ -565,8 +592,8 @@ export class BattleScene extends Phaser.Scene {
       const hit = this.fx && this.rio
         ? this.fx.bottle(id, { from: { x: 178, y: 318 }, to: { x: f.x, y: f.y }, release: m.hit / 1000 }) : 300;
       end = Math.max(m.end, hit + 450);
-      sfx('swing', { delay: m.hit / 1000 - 0.1 });
-      sfx('glass', { delay: hit / 1000 });
+      this.cue('swing', m.hit / 1000 - 0.1);
+      this.cue('glass', hit / 1000);
       if (id === 'bomb') {
         const dmg = bombDamage(s, e, id);
         this.hitEnemy(dmg, hit, '', () => this.log(`안개폭탄! ${dmg} 피해.`));
@@ -598,7 +625,7 @@ export class BattleScene extends Phaser.Scene {
     this.player.defending = true;
     this.player.gauge = 30;
     this.log('리오는 등불을 앞세워 몸을 지켰다.');
-    sfx('shield', { delay: 0.14 });
+    this.cue('shield', 0.14);
     this.rest();
     if (this.fx) this.fx.at(0.16, () => this.fx.shield(278, 296));
     this.endPlayerTurn(this.rio ? 450 : 250);
@@ -716,7 +743,8 @@ export class BattleScene extends Phaser.Scene {
     this.time.delayedCall(hit + 60, () => { if (this.foe) this.foe.isCharged = false; });
     if (this.player.guard > 0) this.player.guard -= 1;
     this.refresh();
-    this.time.delayedCall(end, () => {
+    // 맞은 뒤 제자리로 돌아가는 동작이 끝나기 전에 다음 차례를 연다
+    this.time.delayedCall(Math.min(end, hit + 420), () => {
       this.rest();
       if (s.hp <= 0) this.lose();
       else this.nextTurn();
@@ -727,7 +755,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.over) return;
     this.over = true;
     this.clearMenu();
-    sfx('win', { delay: 0.5 });
+    this.cue('win', 0.5);
     // 쓰러진 적은 가라앉으며 사라짐
     if (this.foe) {
       const f = this.foeAt;

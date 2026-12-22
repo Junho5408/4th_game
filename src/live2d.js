@@ -258,7 +258,7 @@ class Overlay {
     this.actors = [];
     this.fx = new Effects();
     active = this;
-    this.onUpdate = (_time, delta) => this.tick(Math.min(0.1, delta / 1000));
+    this.onUpdate = (_time, delta) => this.tick(Math.min(0.1, delta / 1000) * (scene.speed || 1)); // speed: 전투 배속
     scene.events.on('update', this.onUpdate);
     scene.events.once('shutdown', () => this.destroy());
   }

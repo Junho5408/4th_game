@@ -29,10 +29,10 @@ export class TrainingScene extends Phaser.Scene {
       const part = full ? 100 : Math.round(100 * (s.practice[t.stat] || 0));
       const next = s.trainAmount(t.stat, TRAIN_MULT);
       return h('div', { class: 'train-row' }, h('div', {
-        class: `act nav ${off ? 'disabled' : ''}`, 
+        class: `act nav ${off ? 'disabled' : ''}`,
         'data-key': t.id, 'data-hot': `${i + 1}`, onclick: off ? null : () => this.pick(t),
       },
-      h('div', { class: 'icon' }, icon(ICONS[t.id] || 'wand')),
+      h('div', { class: 'icon' }, icon(ICONS[t.id] || 'wand'), h('kbd', { class: 'hotnum' }, `${i + 1}`)),
       h('div', { class: 'txt' }, h('b', {}, t.name), h('span', {}, `${STATS[t.stat].name} ${s.stats[t.stat]} · ${STATS[t.stat].desc}`),
         h('div', { class: 'practice' }, h('i', { style: { width: `${part}%` } }))),
       h('div', { class: 'cost' }, full ? '한계' : `+${next.toFixed(1)}`)));

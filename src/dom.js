@@ -10,6 +10,8 @@ import { josa } from './josa.js';
 import { sfx } from './sound.js';
 
 let layer = null;
+// 마지막으로 본 마우스 자리. 화면이 새로 열려 커서 밑에 메뉴가 나타난 것과, 사람이 마우스를 움직인 것을 구분한다
+let mouse = '';
 
 // UI 판을 만들고 캔버스 위치에 맞춘다 (처음 한 번)
 export function uiLayer(game) {
@@ -18,6 +20,7 @@ export function uiLayer(game) {
   layer = document.createElement('div');
   layer.id = 'ui-layer';
   document.body.appendChild(layer);
+  window.addEventListener('pointermove', (e) => { mouse = `${e.clientX},${e.clientY}`; });
   const sync = () => {
     const c = game.canvas;
     if (!c) return;
@@ -109,8 +112,10 @@ export function mount(scene, cls = '', { hideWhenPaused = true } = {}) {
 
 // 키보드로 메뉴 고르기: 방향키로 옮기고 Space/Enter 로 누르고 Esc 로 뒤로.
 // root 안에서 class 'nav' 인 요소(눌리지 않는 것은 빼고)를 차례로 돈다.
-// 마우스를 올려도 같은 칸이 골라진다.
-export function keyNav(scene, root, { back, columns = 1 } = {}) {
+// 마우스를 움직여 올려도 같은 칸이 골라진다 (가만히 있는 마우스는 처음 고른 칸을 빼앗지 않는다).
+// jump(el, key): 방향키로 갈 칸의 data-key 를 돌려주면 차례 대신 그 칸으로 간다.
+// onArrow(el): 방향키로 새 칸을 골랐을 때.
+export function keyNav(scene, root, { back, columns = 1, jump, onArrow } = {}) {
   let idx = 0;
   const items = () => [...root.querySelectorAll('.nav')].filter((el) => !el.classList.contains('disabled') && el.offsetParent);
   const mark = (list, i) => {
@@ -126,13 +131,19 @@ export function keyNav(scene, root, { back, columns = 1 } = {}) {
     },
     lastKey: null,
   };
-  root.addEventListener('pointerover', (e) => {
+  root.addEventListener('pointermove', (e) => {
+    if (`${e.clientX},${e.clientY}` === mouse) return;
     const el = e.target.closest('.nav');
     if (!el || el.classList.contains('disabled')) return;
     const list = items();
     const i = list.indexOf(el);
-    if (i >= 0) mark(list, i);
+    if (i >= 0 && !(i === idx && el.classList.contains('sel'))) mark(list, i);
   });
+  // 누른 칸을 기억해 두면 화면을 다시 그린 뒤에도 그 칸이 골라져 있다
+  root.addEventListener('click', (e) => {
+    const el = e.target.closest('.nav');
+    if (el && !el.classList.contains('disabled')) nav.lastKey = el.dataset.key || null;
+  }, true);
   const onKey = (e) => {
     if (!scene.sys.isActive() || e.repeat || root.style.display === 'none') return;
     const list = items();
@@ -144,13 +155,15 @@ export function keyNav(scene, root, { back, columns = 1 } = {}) {
     else if (k === 'ArrowLeft') step = -1;
     if (step && list.length) {
       e.preventDefault();
-      mark(list, (idx + step + list.length) % list.length);
+      const to = jump && list[idx] ? jump(list[idx], k) : null;
+      const at = to ? list.findIndex((el) => el.dataset.key === to) : -1;
+      mark(list, at >= 0 ? at : (idx + step + list.length) % list.length);
+      if (onArrow) onArrow(list[idx]);
       sfx('move', { vol: 0.4 });
       return;
     }
     if ((k === ' ' || k === 'Enter') && list[idx]) {
       e.preventDefault();
-      nav.lastKey = list[idx].dataset.key || null;
       list[idx].click();
       return;
     }

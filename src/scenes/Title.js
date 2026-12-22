@@ -66,7 +66,7 @@ export class TitleScene extends Phaser.Scene {
         h('p', {}, `견습 마녀 리오의 ${DAY_LIMIT}일`)),
       menu,
       h('div', { class: 'title-foot keys', style: { justifyContent: 'center' } },
-        h('span', {}, h('kbd', {}, '방향키'), '이동'),
+        h('span', {}, h('kbd', {}, '방향키'), h('kbd', {}, 'WASD'), '이동'),
         h('span', {}, h('kbd', {}, 'Space'), '살펴보기 · 고르기'),
         h('span', {}, h('kbd', {}, 'I'), '가방')));
     root.append(soundButton('title-sound'));
