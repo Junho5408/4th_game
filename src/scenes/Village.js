@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import { ITEMS, QUESTS, SHOP, VILLAGE_AP } from '../data.js';
+import { ITEMS, QUESTS, SHOP } from '../data.js';
 import {
   mount, h, icon, panelEl, actRow, itemArt, keyNav, btn,
 } from '../dom.js';
 
 const PAGE = 12;
 
-// 숲 아래 마을: 의뢰 게시판, 물건 팔기, 사기. 들어올 때 행동력을 쓴다.
+// 숲 아래 마을: 의뢰 게시판, 물건 팔기, 사기. 오가는 데 행동력은 들지 않는다.
 export class VillageScene extends Phaser.Scene {
   constructor() { super('Village'); }
 
@@ -16,11 +16,6 @@ export class VillageScene extends Phaser.Scene {
     this.tab = 'board';
     this.page = 0;
     const s = this.state;
-    if (!s.spendAp(VILLAGE_AP)) {
-      this.game.events.emit('toast', '행동력이 부족해서 마을까지 다녀올 수 없어요.');
-      this.leave();
-      return;
-    }
     this.root = mount(this, 'village-root');
     this.nav = keyNav(this, this.root, { back: () => this.leave(), columns: 1 });
     s.refreshBoard();

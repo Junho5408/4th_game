@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DAY_LIMIT, SEASON_TRIALS } from '../data.js';
+import { paintMap } from '../minimap.js';
 import { mount, h, icon, flames, itemArt } from '../dom.js';
 
 // 이 장면들이 켜져 있으면 상단 표시줄을 숨긴다 (화면 전체를 쓰는 장면)
@@ -34,16 +35,22 @@ export class HudScene extends Phaser.Scene {
 
     const bagBtn = h('button', { class: 'qbtn', type: 'button', title: '가방', onclick: () => this.openBag() },
       icon('bag'), h('kbd', {}, 'I'));
+    const mapBtn = h('button', { class: 'qbtn', type: 'button', title: '지도', onclick: () => this.openMap() },
+      icon('map'), h('kbd', {}, 'M'));
     this.hud = h('div', { class: 'hud' },
       h('div', { class: 'dial' }, ring, h('div', {}, this.dayNum, h('div', { class: 'sub' }, `${DAY_LIMIT}일 중`))),
       h('div', { class: 'strip' }, h('div', { class: 'season' }, this.season, this.seasonNote), this.apRow),
       h('div', { class: 'vitals' },
         h('div', { class: 'bar hp' }, icon('i-heart'), h('div', { class: 'track' }, this.hpFill), this.hpVal),
         h('div', { class: 'bar mp' }, icon('i-mana'), h('div', { class: 'track' }, this.mpFill), this.mpVal)),
-      h('div', { class: 'quick' }, bagBtn));
+      h('div', { class: 'quick' }, mapBtn, bagBtn));
     this.prompt = h('div', { class: 'prompt', style: { display: 'none' } });
     this.toasts = h('div', { class: 'toasts' });
-    root.append(this.hud, this.prompt, this.toasts);
+    // 왼쪽 아래 작은 지도: 지금 구역의 땅 모양과 리오 자리
+    this.miniCanvas = h('canvas');
+    this.miniDot = h('i', { class: 'me' });
+    this.mini = h('div', { class: 'minimap', onclick: () => this.openMap() }, this.miniCanvas, this.miniDot);
+    root.append(this.hud, this.prompt, this.toasts, this.mini);
 
     const ev = this.game.events;
     const onState = () => this.refresh();
@@ -54,13 +61,20 @@ export class HudScene extends Phaser.Scene {
     ev.on('prompt', onPrompt);
     ev.on('toast', onToast);
     ev.on('zone', onZone);
-    const onKey = (e) => { if ((e.key === 'i' || e.key === 'I') && !e.repeat) this.openBag(); };
+    const onAt = (x, y) => this.moveDot(x, y);
+    ev.on('player-at', onAt);
+    const onKey = (e) => { 
+      if (e.repeat) return;
+      if (e.code === 'KeyI') this.openBag();
+      if (e.code === 'KeyM') this.openMap();
+    };
     window.addEventListener('keydown', onKey);
     this.events.once('shutdown', () => {
       ev.off('state-changed', onState);
       ev.off('prompt', onPrompt);
       ev.off('toast', onToast);
       ev.off('zone', onZone);
+      ev.off('player-at', onAt);
       window.removeEventListener('keydown', onKey);
     });
     this.refresh();
@@ -73,9 +87,26 @@ export class HudScene extends Phaser.Scene {
     world.openOverlay('Bag', { from: 'World' });
   }
 
+  openMap() {
+    const world = this.scene.get('World');
+    if (!world || !this.scene.isActive('World') || this.scene.isActive('Battle') || world.warping) return;
+    world.openOverlay('WorldMap', { travel: false });
+  }
+
+  moveDot(x, y) {
+    const s = this.registry.get('state');
+    if (s.zone !== this.miniZone) {
+      this.miniZone = s.zone;
+      this.miniK = paintMap(this.miniCanvas, s.zone, s, 132, 100);
+    }
+    this.miniDot.style.transform = `translate(${x * this.miniK}px, ${y * this.miniK}px)`;
+  }
+
   update() {
     const full = FULLSCREEN.some((k) => this.scene.isActive(k));
     this.root.style.display = full ? 'none' : '';
+    // 메뉴가 열려 있을 때는 작은 지도를 숨긴다
+    this.mini.style.display = this.scene.isActive('World') ? '' : 'none';
   }
 
   setPrompt(t) {
@@ -91,6 +122,7 @@ export class HudScene extends Phaser.Scene {
   refresh() {
     const s = this.registry.get('state');
     if (!s) return;
+    this.miniZone = null; // 등불, 수문장 표시가 바뀌었을 수 있으니 다시 그린다
     this.dayNum.replaceChildren(`${s.day}`, h('small', {}, '일'));
     const k = Math.min(1, s.day / DAY_LIMIT);
     this.ringFill.setAttribute('stroke-dasharray', `${Math.max(2, RING * k)} ${RING}`);

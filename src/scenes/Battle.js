@@ -639,7 +639,7 @@ export class BattleScene extends Phaser.Scene {
   // rebuild=true면 필드를 다시 만든다 (수문장이 사라져야 할 때)
   leave(rebuild = false) {
     if (rebuild) {
-      this.registry.set('spawnAt', { x: 1380, y: 600 });
+      this.registry.set('spawnAt', this.registry.get('returnAt'));
       this.scene.stop('World');
       this.scene.start('World');
       return;

@@ -411,3 +411,25 @@ kbd {
 .toast .item-art.glyph svg.ico { width: 22px; height: 22px; }
 .cmds-foot { margin-top: 8px; }
 .log p { font-size: 13px; }
+
+/* ---------- 숲 지도, 작은 지도 ---------- */
+.minimap { position: absolute; left: 14px; bottom: 14px; padding: 7px; border-radius: 12px; cursor: pointer; pointer-events: auto;
+  background: rgba(16,32,25,.82); border: 1.5px solid var(--brass); box-shadow: 0 6px 14px rgba(0,0,0,.45); }
+.minimap canvas { display: block; }
+.minimap .me { position: absolute; left: 7px; top: 7px; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
+  background: var(--violet); border: 1.5px solid #fff; box-shadow: 0 0 6px var(--violet); }
+.maplinks { position: absolute; left: 0; top: 0; width: 880px; height: 590px; pointer-events: none; }
+.maplinks line { stroke-width: 5; stroke-linecap: round; }
+.maplinks .open { stroke: var(--brass-hi); }
+.maplinks .shut { stroke: rgba(201,207,182,.35); stroke-dasharray: 2 11; }
+#ui-layer .mapcard { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; padding: 6px 6px 8px;
+  border-radius: 12px; border: 1.5px solid rgba(214,165,76,.55); background: linear-gradient(180deg, #26443a, var(--ink)); color: var(--cream);
+  box-shadow: 0 4px 10px rgba(0,0,0,.4); }
+.mapcard .thumb { flex: 1; display: grid; place-items: center; }
+.mapcard .thumb svg.ico { width: 34px; height: 34px; opacity: .3; }
+.mapcard b { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 4px; }
+.mapcard span { font-size: 12px; color: var(--mute); white-space: nowrap; }
+#ui-layer .mapcard.here { border-color: var(--violet); box-shadow: 0 0 0 2px var(--violet), 0 4px 14px rgba(0,0,0,.5); }
+#ui-layer .mapcard.nav { cursor: pointer; }
+#ui-layer .mapcard.sel { border-color: var(--brass-hi); box-shadow: 0 0 0 2px var(--brass-hi), 0 0 16px rgba(244,162,60,.5); }
+#ui-layer .mapcard.unseen, #ui-layer .mapcard.off { filter: saturate(.5) brightness(.75); }

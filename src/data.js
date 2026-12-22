@@ -126,59 +126,25 @@ export const RECIPES = [
 ];
 export const ALCHEMY_AP = 1;
 
-// 구역. 오두막(yard)에서 바깥으로 이어진다. 동쪽 관문은 수문장(guard)이 지킨다.
+// 구역. 땅 모양, 출구, 채집 지점, 몬스터 자리는 maps.js 에 있다.
+// tier: 깊이 (0 이면 처음부터 갈 수 있음). open: 어느 수문장을 이겨야 갈 수 있는지.
+// at: 세계 지도(M 키)에서의 자리 [칸, 줄]
 export const ZONES = {
-  yard: { name: '오두막 앞뜰', ground: 'grass', tree: 'tree', next: 'moss', prev: null, guard: 'turtle' },
-  moss: { name: '이끼 골짜기', ground: 'mossground', tree: 'darktree', next: 'swamp', prev: 'yard', guard: 'fox' },
-  swamp: { name: '안개 늪', ground: 'swampground', tree: 'swamptree', next: 'heart', prev: 'moss', guard: 'oldtree' },
-  heart: { name: '고목의 심장', ground: 'heartground', tree: 'hearttree', next: null, prev: 'swamp', guard: null },
+  yard: { name: '오두막 앞뜰', ground: 'grass', tree: 'tree', at: [0, 1], open: null, desc: '리오의 집. 텃밭과 연못' },
+  moss: { name: '이끼 골짜기', ground: 'mossground', tree: 'darktree', at: [1, 1], open: 'turtle', desc: '꼬불꼬불한 버섯 숲길' },
+  swamp: { name: '안개 늪', ground: 'swampground', tree: 'swamptree', at: [2, 1], open: 'fox', desc: '널다리로 잇는 섬들' },
+  heart: { name: '고목의 심장', ground: 'heartground', tree: 'hearttree', at: [3, 1], open: 'oldtree', desc: '고목을 감싼 둥근 길' },
+  hill: { name: '꽃바람 언덕', ground: 'grass', tree: 'tree', at: [0, 0], open: null, desc: '시냇물이 가르는 꽃 들판' },
+  lake: { name: '달빛 호숫가', ground: 'grass', tree: 'tree', at: [0, 2], open: null, desc: '다리와 나룻배로 건너는 섬' },
+  ruins: { name: '잊힌 유적', ground: 'mossground', tree: 'darktree', at: [1, 0], open: 'turtle', desc: '옛 마녀들의 방과 복도' },
+  cave: { name: '수정 동굴', ground: 'cavefloor', tree: 'stalagmite', at: [1, 2], open: 'turtle', desc: '지하 호수와 수정 방' },
+  shrine: { name: '가라앉은 사당', ground: 'swampground', tree: 'swamptree', at: [2, 2], open: 'fox', desc: '물 위의 둥근 돌길' },
+  hollow: { name: '뿌리 굴', ground: 'heartground', tree: 'hearttree', at: [3, 2], open: 'oldtree', desc: '고목 뿌리 사이의 미로' },
 };
-export const ZONE_ORDER = ['yard', 'moss', 'swamp', 'heart'];
 
-// 채집 지점: 구역별 재료. season: true 면 그 계절 재료가 나온다. rare: 감각이 높으면 가끔 나오는 희귀 재료
-export const GATHER = {
-  yard: [
-    { item: 'herb', x: 360, y: 520 },
-    { item: 'herb', x: 980, y: 760 },
-    { item: 'water', x: 1260, y: 380 },
-    { item: 'water', x: 1300, y: 430 },
-    { item: 'twig', x: 620, y: 900 },
-    { item: 'twig', x: 1100, y: 980 },
-    { item: 'season', x: 480, y: 300 },
-    { item: 'season', x: 1180, y: 840 },
-  ],
-  moss: [
-    { item: 'moss', x: 300, y: 300 },
-    { item: 'moss', x: 900, y: 420 },
-    { item: 'moss', x: 1300, y: 900 },
-    { item: 'mushroom', x: 520, y: 760 },
-    { item: 'mushroom', x: 1180, y: 300 },
-    { item: 'dust', x: 760, y: 1000, rare: 'wing' },
-    { item: 'dust', x: 1420, y: 820 },
-    { item: 'book_moss', x: 1240, y: 1060, once: true },
-  ],
-  swamp: [
-    { item: 'bane', x: 320, y: 340 },
-    { item: 'bane', x: 880, y: 960 },
-    { item: 'crystal', x: 640, y: 560, rare: 'seed' },
-    { item: 'crystal', x: 1200, y: 320 },
-    { item: 'water', x: 1000, y: 620 },
-    { item: 'jelly', x: 420, y: 980 },
-    { item: 'book_mist', x: 1380, y: 1040, once: true },
-  ],
-  heart: [
-    { item: 'seed', x: 420, y: 360 },
-    { item: 'seed', x: 1100, y: 940 },
-    { item: 'sap', x: 760, y: 300, rare: 'gloom' },
-    { item: 'sap', x: 1240, y: 520 },
-    { item: 'crystal', x: 520, y: 900 },
-    { item: 'book_star', x: 1420, y: 260, once: true },
-  ],
-};
 export const GATHER_AP = 2;
 export const GATHER_REGROW_DAYS = 3;
-// 안쪽 구역으로 들어갈 때만 행동력이 든다 (돌아오는 길은 익숙해서 무료)
-export const TRAVEL_AP = 2;
+// 이동(구역 사이, 마을, 등불 이정표)에는 행동력이 들지 않는다.
 
 // element: 'flame' | 'moss' | 'mist'. 상성: 불꽃 > 이끼 > 안개 > 불꽃
 export const ELEMENTS = { flame: '불꽃', moss: '이끼', mist: '안개' };
@@ -207,33 +173,6 @@ export const MONSTERS = {
   },
 };
 
-export const SPAWNS = {
-  yard: [
-    { type: 'slime', x: 700, y: 640 },
-    { type: 'slime', x: 1350, y: 820 },
-  ],
-  moss: [
-    { type: 'wisp', x: 600, y: 420 },
-    { type: 'shroom', x: 1000, y: 700 },
-    { type: 'wisp', x: 1250, y: 1050 },
-    { type: 'shroom', x: 400, y: 1000 },
-  ],
-  swamp: [
-    { type: 'toad', x: 560, y: 380 },
-    { type: 'moth', x: 1000, y: 820 },
-    { type: 'toad', x: 1260, y: 460 },
-    { type: 'moth', x: 520, y: 760 },
-  ],
-  heart: [
-    { type: 'rootling', x: 620, y: 520 },
-    { type: 'shade', x: 980, y: 400 },
-    { type: 'rootling', x: 1180, y: 780 },
-    { type: 'shade', x: 760, y: 900 },
-  ],
-};
-// 고목의 심장 가장 안쪽: 마지막 시험 상대 (대마녀 엔딩 조건)
-export const HEART_KEEPER_AT = { x: 1440, y: 620 };
-
 // 마법. element 상성이 맞으면 1.5배, 밀리면 0.7배.
 // learn: 'start' 처음부터, 'book' 마법서, 'light'/'shadow' 성향이 30 이상이면 저절로 깨닫는다, 'contract' 늪 여우와 계약
 export const SPELLS = [
@@ -250,15 +189,15 @@ export const ALIGN_SPELL_AT = 30;
 // 동료 정령. 숲에서 원하는 선물을 주면 동료가 된다. 전투에서 매 턴 따라 공격하고, 게이지가 차면 필살기.
 export const SPIRITS = {
   bandi: {
-    name: '반디', desc: '앞뜰 반딧불 정령', zone: 'yard', x: 260, y: 760, want: { herb: 3 },
+    name: '반디', desc: '앞뜰 반딧불 정령', zone: 'yard', x: 420, y: 430, want: { herb: 3 },
     special: { name: '반짝 불꽃', kind: 'hit', power: 3.0, element: 'flame' }, color: 0xfff1a0,
   },
   moko: {
-    name: '모코', desc: '이끼 골짜기의 이끼 정령', zone: 'moss', x: 1420, y: 260, want: { mushroom: 3, moss: 2 },
+    name: '모코', desc: '이끼 골짜기의 이끼 정령', zone: 'moss', x: 1800, y: 500, want: { mushroom: 3, moss: 2 },
     special: { name: '이끼 이불', kind: 'heal', power: 0.3 }, color: 0x9dffd8,
   },
   rumi: {
-    name: '루미', desc: '안개 늪의 물방울 정령', zone: 'swamp', x: 260, y: 980, want: { crystal: 2, cookie: 1 },
+    name: '루미', desc: '안개 늪의 물방울 정령', zone: 'swamp', x: 290, y: 1430, want: { crystal: 2, cookie: 1 },
     special: { name: '물방울 감옥', kind: 'bind', power: 2.0, element: 'mist' }, color: 0xbfe4ff,
   },
 };
@@ -280,7 +219,6 @@ export const QUESTS = [
   { id: 'q_cookie', text: '아이들: 정령에게 줄 과자 만들기', need: { cookie: 2 }, coin: 35 },
   { id: 'q_season', text: '촌장: 제철 재료로 잔치 준비', need: { season: 3 }, coin: 30 },
 ];
-export const VILLAGE_AP = 2;
 // 마을 상점에서 파는 것: [아이템, 값]
 export const SHOP = [
   ['water', 3], ['herb', 4], ['potion', 18], ['ether', 22],

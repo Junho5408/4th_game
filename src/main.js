@@ -12,6 +12,7 @@ import { EndingScene } from './scenes/Ending.js';
 import { BagScene } from './scenes/Bag.js';
 import { JournalScene } from './scenes/Journal.js';
 import { VillageScene } from './scenes/Village.js';
+import { WorldMapScene } from './scenes/WorldMap.js';
 import { HeroinePreviewScene } from './scenes/HeroinePreview.js';
 import { VIEW_W, VIEW_H, RES, ViewPlugin } from './view.js';
 
@@ -30,7 +31,7 @@ const game = new Phaser.Game({
   scene: [
     BootScene, TitleScene, WorldScene, HudScene, HutMenuScene,
     TrainingScene, MinigameScene, AlchemyScene, BattleScene, EndingScene, HeroinePreviewScene,
-    BagScene, JournalScene, VillageScene,
+    BagScene, JournalScene, VillageScene, WorldMapScene,
   ],
 });
 

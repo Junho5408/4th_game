@@ -42,3 +42,10 @@ hearttree MAHeWFy1UpU (원본 MAHeWGeaWKU).
 items/ 폴더 (200px 미리보기, 흰 바탕은 직접 지움): bane MAHeWJI0C-s, crystal MAHeWGfiQGY, wing MAHeWCmCYRA,
 seed MAHeWFi0DRw, sap MAHeWEFSjwQ, gloom MAHeWFQPJSM, petal MAHeWPOwvGo, berry MAHeWEFkKxw, acorn MAHeWOeiYXI,
 frost MAHeWGplN1U, book MAHeWA4-Plk (마법서·연금 노트 공용), signpost MAHeWDPyZ7o.
+
+## 넓은 맵 지형과 소품 (3차)
+
+water_tile MAHeaB6adYs, cavefloor MAHeaE5M65k, caverock MAHeaBKHP14, ruinfloor MAHeaCyGZss, props/elder MAHeaMsTHKI.
+소품 시트 (흰 바탕에 3x2 칸): MAHeaMZUFU4 (이정표, 굴 입구, 우물, 울타리, 배, 허수아비), MAHeaJGgrGo (기둥, 돌담, 올빼미,
+수정, 바위, 가시덩굴), MAHeaOunKAA (부들, 연잎, 큰 버섯, 뿌리 문, 사당, 널빤지).
+한 Canva 디자인(DAHeaM_5Sxg)에 쪽마다 놓고 2160px PNG 로 내보낸 뒤 `tools/art/cut_props.py` 로 자른다.
