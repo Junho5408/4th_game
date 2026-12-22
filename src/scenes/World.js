@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { enemyTexture, artScale } from '../sprites.js';
 import { MAP_ZOOM } from '../view.js';
-import { WALK_RIG } from '../walkRig.js';
+import { Walker } from '../walker.js';
 import {
   MONSTERS, ITEMS, GATHER_AP, ZONES, SPIRITS,
 } from '../data.js';
@@ -697,74 +697,11 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  // 맵에서 걷는 리오: 몸 + 다리 두 개 (방향별 그림은 tools/art/make_walk.py 가 만든다)
-  // 물리 몸체(this.player)는 보이지 않게 두고, 그림은 발밑 위치를 따라다니는 컨테이너로 그린다.
+  // 맵에서 걷는 리오 (walker.js). 물리 몸체(this.player)는 보이지 않게 두고, 그림이 발밑 위치를 따라다닌다.
   buildWalker() {
-    if (!this.textures.exists('witch_down_body')) return;
+    if (!Walker.ready(this)) return;
     this.player.setVisible(false);
-    const s = artScale('witch');
-    this.walker = { phase: 0, dir: 'down', flip: false, views: {} };
-    const root = this.add.container(this.player.x, this.player.y);
-    Object.entries(WALK_RIG).forEach(([dir, r]) => {
-      const c = this.add.container(0, 0);
-      const legPivot = (i) => {
-        if (r.split == null) return (r.legX[0] + r.legX[1]) / 2;
-        return i === 0 ? (r.legX[0] + r.split) / 2 : (r.split + r.legX[1]) / 2;
-      };
-      const leg = (key, i) => {
-        const px = legPivot(i);
-        return this.add.image((px - r.w / 2) * s, (r.hip - r.h) * s, key)
-          .setOrigin(px / r.w, r.hip / r.h).setScale(s);
-      };
-      const legA = leg(`witch_${dir}_leg_a`, 0);
-      const legB = leg(`witch_${dir}_leg_b`, 1);
-      const body = this.add.image(0, 0, `witch_${dir}_body`).setOrigin(0.5, 1).setScale(s);
-      // 옆모습은 뒤쪽 다리를 몸 뒤에, 앞/뒤 모습은 두 다리 모두 몸 아래에
-      c.add(dir === 'side' ? [legB, body, legA] : [legA, legB, body]);
-      c.setVisible(dir === 'down');
-      root.add(c);
-      this.walker.views[dir] = { c, body, legA, legB, legY: (r.hip - r.h) * s };
-    });
-    this.walker.root = root;
-  }
-
-  animateWalker(vx, vy, foot) {
-    const w = this.walker;
-    if (!w) return;
-    const dt = this.game.loop.delta / 1000;
-    const moving = vx || vy;
-    if (moving) {
-      if (Math.abs(vy) > Math.abs(vx)) w.dir = vy < 0 ? 'up' : 'down';
-      else { w.dir = 'side'; w.flip = vx < 0; }
-      w.phase += dt * Math.PI * 2 * 2.1; // 초당 약 2걸음 사이클
-    } else {
-      // 멈추면 다리를 부드럽게 모은다
-      w.phase = Phaser.Math.Linear(w.phase, Math.round(w.phase / Math.PI) * Math.PI, Math.min(1, dt * 10));
-    }
-    Object.entries(w.views).forEach(([dir, v]) => v.c.setVisible(dir === w.dir));
-    const v = w.views[w.dir];
-    const p = w.phase;
-    const sin = Math.sin(p);
-    // 걷기 세기를 서서히 올리고 내려서 출발/정지가 뚝 끊기지 않게
-    w.amp = Phaser.Math.Linear(w.amp || 0, moving ? 1 : 0, Math.min(1, dt * 12));
-    const step = w.amp;
-    if (w.dir === 'side') {
-      v.legA.setAngle(sin * 26 * step).setY(v.legY);
-      v.legB.setAngle(-sin * 26 * step).setY(v.legY);
-      v.body.setAngle(3 * step);
-    } else {
-      // 앞/뒤: 무릎을 들어 올리듯 다리를 번갈아 들고 살짝 짧게
-      const la = Math.max(0, sin) * step;
-      const lb = Math.max(0, -sin) * step;
-      v.legA.setY(v.legY - la * 3).setScale(v.legA.scaleX, artScale('witch') * (1 - la * 0.12)).setAngle(0);
-      v.legB.setY(v.legY - lb * 3).setScale(v.legB.scaleX, artScale('witch') * (1 - lb * 0.12)).setAngle(0);
-      v.body.setAngle(sin * 2 * step);
-    }
-    // 몸 들썩임: 한 걸음마다 한 번 (멈춰 있으면 숨쉬기)
-    const bob = -Math.abs(Math.cos(p)) * 1.6 * step;
-    const breath = moving ? 1 : 1 + 0.012 * Math.sin(this.time.now / 600);
-    v.body.setY(bob).setScale(artScale('witch'), artScale('witch') * breath);
-    w.root.setPosition(this.player.x, foot).setScale(w.flip && w.dir === 'side' ? -1 : 1, 1).setDepth(foot);
+    this.walker = new Walker(this, this.player.x, this.player.y);
   }
 
   footOffset() { return this.player.displayHeight * 0.45; }
@@ -827,7 +764,14 @@ export class WorldScene extends Phaser.Scene {
       if (this.playerGlow) this.playerGlow.setPosition(this.player.x, this.player.y);
     }
     this.game.events.emit('player-at', this.player.x, foot);
-    this.animateWalker(vx, vy, foot);
+    if (this.walker) {
+      // 나무나 집에 막힌 쪽으로는 걷는 동작을 하지 않는다
+      const t = this.player.body.touching;
+      const wx = (v.x > 0 && t.right) || (v.x < 0 && t.left) ? 0 : v.x;
+      const wy = (v.y > 0 && t.down) || (v.y < 0 && t.up) ? 0 : v.y;
+      this.walker.update(wx, wy, Math.min(0.1, this.game.loop.delta / 1000));
+      this.walker.place(this.player.x, foot);
+    }
     if (this.playerShadow) this.playerShadow.setPosition(this.player.x, foot);
     if (this.partnerOrb) {
       const side = this.walker && this.walker.flip ? 30 : -30;
@@ -837,7 +781,9 @@ export class WorldScene extends Phaser.Scene {
       this.partnerOrb.y += (ty - this.partnerOrb.y) * 0.08;
       this.partnerOrb.setDepth(foot + 1);
     }
-    if (moving && this.time.now > this.nextDust && this.textures.exists('fx_dust')) {
+    // 발을 디딜 때마다 흙먼지
+    const step = this.walker ? this.walker.stepped : moving && this.time.now > this.nextDust;
+    if (step && this.textures.exists('fx_dust')) {
       this.nextDust = this.time.now + 180;
       const d = this.add.image(this.player.x + Phaser.Math.Between(-5, 5), foot, 'fx_dust')
         .setScale(artScale('fx_dust') * 0.6).setDepth(foot - 1).setAlpha(0.7);
